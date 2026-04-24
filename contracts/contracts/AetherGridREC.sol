@@ -4,317 +4,151 @@ pragma solidity ^0.8.24;
 import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
 
 contract AetherGridREC is ReentrancyGuard {
-    enum Role {
-        NONE,
-        PRODUCER,
-        BUYER,
-        ADMIN
-    }
-
-    enum ActionType {
-        MINT,
-        LIST,
-        BUY
-    }
-
     struct REC {
+        uint256 id;
         address owner;
-        uint256 energyAmount;
-        string location;
-        uint256 timestamp;
-        bool listed;
-        bool exists;
-    }
-
-    struct Listing {
-        address seller;
+        uint256 energy;
+        bool isListed;
         uint256 price;
-        bool active;
+        uint256 mintedAt;
     }
 
-    struct Trade {
-        uint256 tokenId;
-        address seller;
-        address buyer;
-        uint256 price;
-        uint256 timestamp;
-    }
-
-    struct HistoryItem {
-        ActionType actionType;
-        uint256 tokenId;
-        address actor;
-        address counterparty;
-        uint256 amount;
-        uint256 timestamp;
-    }
-
-    uint256 public nextTokenId = 1;
+    uint256 public nextRecId = 1;
     uint256 public totalMinted;
     uint256 public totalSold;
-    uint256 public totalVolumeTraded;
+    uint256 public totalVolume;
 
-    mapping(address => Role) public roles;
     mapping(uint256 => REC) public recs;
-    mapping(uint256 => Listing) public listings;
-    mapping(address => uint256[]) private _ownedTokenIds;
-    mapping(uint256 => uint256) private _ownedTokenIndex;
-    mapping(address => uint256) public userRecCount;
+    mapping(address => uint256[]) private _userRecs;
+    mapping(uint256 => uint256) private _userRecIndex;
+    uint256[] private _listedRecIds;
+    mapping(uint256 => uint256) private _listedRecIndex;
 
-    address[] private _allUsers;
-    mapping(address => bool) private _seenUser;
+    event REC_Minted(uint256 indexed recId, address indexed owner, uint256 energy, uint256 mintedAt);
+    event REC_Listed(uint256 indexed recId, address indexed owner, uint256 price);
+    event REC_Sold(uint256 indexed recId, address indexed seller, address indexed buyer, uint256 price);
 
-    uint256[] private _listedTokenIds;
-    mapping(uint256 => uint256) private _listedTokenIndex;
+    function mintREC(uint256 energy) external returns (uint256 recId) {
+        require(energy > 0, "Energy must be > 0");
 
-    Trade[] private _trades;
-    HistoryItem[] private _history;
-
-    event RoleUpdated(address indexed user, Role indexed role);
-    event REC_Minted(
-        uint256 indexed tokenId,
-        address indexed owner,
-        uint256 energyAmount,
-        string location,
-        uint256 timestamp
-    );
-    event REC_Listed(uint256 indexed tokenId, address indexed owner, uint256 price);
-    event REC_Sold(uint256 indexed tokenId, address indexed seller, address indexed buyer, uint256 price);
-
-    modifier onlyAdmin() {
-        require(roles[msg.sender] == Role.ADMIN, "Admin only");
-        _;
-    }
-
-    modifier onlyProducer() {
-        require(roles[msg.sender] == Role.PRODUCER || roles[msg.sender] == Role.ADMIN, "Producer only");
-        _;
-    }
-
-    modifier onlyBuyer() {
-        require(
-            roles[msg.sender] == Role.BUYER || roles[msg.sender] == Role.PRODUCER || roles[msg.sender] == Role.ADMIN,
-            "Buyer only"
-        );
-        _;
-    }
-
-    modifier onlyRegistered() {
-        require(roles[msg.sender] != Role.NONE, "Role required");
-        _;
-    }
-
-    constructor(address[] memory adminAddresses) {
-        roles[msg.sender] = Role.ADMIN;
-        _trackUser(msg.sender);
-        emit RoleUpdated(msg.sender, Role.ADMIN);
-
-        for (uint256 i = 0; i < adminAddresses.length; i++) {
-            address admin = adminAddresses[i];
-            require(admin != address(0), "Invalid admin");
-            roles[admin] = Role.ADMIN;
-            _trackUser(admin);
-            emit RoleUpdated(admin, Role.ADMIN);
-        }
-    }
-
-    function registerAsProducer() external {
-        require(roles[msg.sender] != Role.ADMIN, "Admin role immutable");
-        roles[msg.sender] = Role.PRODUCER;
-        _trackUser(msg.sender);
-        emit RoleUpdated(msg.sender, Role.PRODUCER);
-    }
-
-    function registerAsBuyer() external {
-        require(roles[msg.sender] != Role.ADMIN, "Admin role immutable");
-        roles[msg.sender] = Role.BUYER;
-        _trackUser(msg.sender);
-        emit RoleUpdated(msg.sender, Role.BUYER);
-    }
-
-    function setRole(address user, Role role) external onlyAdmin {
-        require(user != address(0), "Invalid user");
-        require(role != Role.NONE, "Role required");
-        roles[user] = role;
-        _trackUser(user);
-        emit RoleUpdated(user, role);
-    }
-
-    function mintREC(uint256 energyAmount, string calldata location) external onlyProducer returns (uint256 tokenId) {
-        require(energyAmount > 0, "Energy must be > 0");
-        require(bytes(location).length > 0, "Location required");
-
-        tokenId = nextTokenId++;
-        recs[tokenId] = REC({
+        recId = nextRecId++;
+        recs[recId] = REC({
+            id: recId,
             owner: msg.sender,
-            energyAmount: energyAmount,
-            location: location,
-            timestamp: block.timestamp,
-            listed: false,
-            exists: true
+            energy: energy,
+            isListed: false,
+            price: 0,
+            mintedAt: block.timestamp
         });
 
+        _addUserRec(msg.sender, recId);
         totalMinted += 1;
-        _addOwnedToken(msg.sender, tokenId);
-        _trackUser(msg.sender);
-        _history.push(
-            HistoryItem({
-                actionType: ActionType.MINT,
-                tokenId: tokenId,
-                actor: msg.sender,
-                counterparty: address(0),
-                amount: energyAmount,
-                timestamp: block.timestamp
-            })
-        );
 
-        emit REC_Minted(tokenId, msg.sender, energyAmount, location, block.timestamp);
+        emit REC_Minted(recId, msg.sender, energy, block.timestamp);
     }
 
-    function listREC(uint256 tokenId, uint256 price) external onlyRegistered {
+    function listREC(uint256 recId, uint256 price) external {
         require(price > 0, "Price must be > 0");
-        REC storage rec = recs[tokenId];
-        require(rec.exists, "REC not found");
-        require(rec.owner == msg.sender, "Not REC owner");
-        require(!rec.listed, "Already listed");
 
-        rec.listed = true;
-        listings[tokenId] = Listing({
-            seller: msg.sender,
-            price: price,
-            active: true
-        });
-        _addListedToken(tokenId);
-        _history.push(
-            HistoryItem({
-                actionType: ActionType.LIST,
-                tokenId: tokenId,
-                actor: msg.sender,
-                counterparty: address(0),
-                amount: price,
-                timestamp: block.timestamp
-            })
-        );
+        REC storage rec = recs[recId];
+        require(rec.id != 0, "REC not found");
+        require(rec.owner == msg.sender, "Only owner can list");
+        require(!rec.isListed, "REC already listed");
 
-        emit REC_Listed(tokenId, msg.sender, price);
+        rec.isListed = true;
+        rec.price = price;
+        _addListedRec(recId);
+
+        emit REC_Listed(recId, msg.sender, price);
     }
 
-    function buyREC(uint256 tokenId) external payable nonReentrant onlyBuyer {
-        Listing memory listing = listings[tokenId];
-        require(listing.active, "Listing inactive");
-        require(msg.sender != listing.seller, "Cannot buy own REC");
-        require(msg.value == listing.price, "Incorrect payment");
+    function buyREC(uint256 recId) external payable nonReentrant {
+        REC storage rec = recs[recId];
+        require(rec.id != 0, "REC not found");
+        require(rec.isListed, "REC is not listed");
+        require(rec.owner != msg.sender, "Cannot buy own REC");
+        require(msg.value == rec.price, "Incorrect payment");
 
-        REC storage rec = recs[tokenId];
-        require(rec.exists, "REC not found");
-        require(rec.owner == listing.seller, "Seller no longer owns REC");
+        address seller = rec.owner;
+        uint256 price = rec.price;
 
-        delete listings[tokenId];
-        rec.listed = false;
-        _removeListedToken(tokenId);
+        _removeUserRec(seller, recId);
+        _addUserRec(msg.sender, recId);
+        _removeListedRec(recId);
 
-        _removeOwnedToken(listing.seller, tokenId);
-        _addOwnedToken(msg.sender, tokenId);
         rec.owner = msg.sender;
-        _trackUser(msg.sender);
+        rec.isListed = false;
+        rec.price = 0;
 
         totalSold += 1;
-        totalVolumeTraded += msg.value;
-        _trades.push(
-            Trade({
-                tokenId: tokenId,
-                seller: listing.seller,
-                buyer: msg.sender,
-                price: listing.price,
-                timestamp: block.timestamp
-            })
-        );
-        _history.push(
-            HistoryItem({
-                actionType: ActionType.BUY,
-                tokenId: tokenId,
-                actor: msg.sender,
-                counterparty: listing.seller,
-                amount: listing.price,
-                timestamp: block.timestamp
-            })
-        );
+        totalVolume += price;
 
-        (bool paid, ) = payable(listing.seller).call{value: msg.value}("");
-        require(paid, "Payment failed");
+        (bool sent, ) = payable(seller).call{value: msg.value}("");
+        require(sent, "Payment failed");
 
-        emit REC_Sold(tokenId, listing.seller, msg.sender, listing.price);
+        emit REC_Sold(recId, seller, msg.sender, price);
     }
 
-    function fetchUserRECs(address user) external view returns (uint256[] memory) {
-        return _ownedTokenIds[user];
-    }
-
-    function fetchMarketplaceRECs() external view returns (uint256[] memory) {
-        return _listedTokenIds;
-    }
-
-    function getAllUsers() external view returns (address[] memory) {
-        return _allUsers;
-    }
-
-    function getTradeHistory() external view returns (Trade[] memory) {
-        return _trades;
-    }
-
-    function getHistory() external view returns (HistoryItem[] memory) {
-        return _history;
-    }
-
-    function getRECDetails(uint256 tokenId) external view returns (REC memory) {
-        require(recs[tokenId].exists, "REC not found");
-        return recs[tokenId];
-    }
-
-    function _trackUser(address user) private {
-        if (!_seenUser[user]) {
-            _seenUser[user] = true;
-            _allUsers.push(user);
+    function fetchUserRECs(address user) external view returns (REC[] memory) {
+        uint256[] storage ids = _userRecs[user];
+        REC[] memory result = new REC[](ids.length);
+        for (uint256 i = 0; i < ids.length; i++) {
+            result[i] = recs[ids[i]];
         }
+        return result;
     }
 
-    function _addOwnedToken(address owner, uint256 tokenId) private {
-        _ownedTokenIndex[tokenId] = _ownedTokenIds[owner].length;
-        _ownedTokenIds[owner].push(tokenId);
-        userRecCount[owner] += 1;
+    function fetchListedRECs() external view returns (REC[] memory) {
+        REC[] memory result = new REC[](_listedRecIds.length);
+        for (uint256 i = 0; i < _listedRecIds.length; i++) {
+            result[i] = recs[_listedRecIds[i]];
+        }
+        return result;
     }
 
-    function _removeOwnedToken(address owner, uint256 tokenId) private {
-        uint256 lastIndex = _ownedTokenIds[owner].length - 1;
-        uint256 index = _ownedTokenIndex[tokenId];
+    function getAllRECIds() external view returns (uint256[] memory) {
+        uint256[] memory ids = new uint256[](nextRecId - 1);
+        for (uint256 i = 1; i < nextRecId; i++) {
+            ids[i - 1] = i;
+        }
+        return ids;
+    }
+
+    function _addUserRec(address user, uint256 recId) private {
+        _userRecIndex[recId] = _userRecs[user].length;
+        _userRecs[user].push(recId);
+    }
+
+    function _removeUserRec(address user, uint256 recId) private {
+        uint256 lastIndex = _userRecs[user].length - 1;
+        uint256 index = _userRecIndex[recId];
 
         if (index != lastIndex) {
-            uint256 lastTokenId = _ownedTokenIds[owner][lastIndex];
-            _ownedTokenIds[owner][index] = lastTokenId;
-            _ownedTokenIndex[lastTokenId] = index;
+            uint256 lastRecId = _userRecs[user][lastIndex];
+            _userRecs[user][index] = lastRecId;
+            _userRecIndex[lastRecId] = index;
         }
 
-        _ownedTokenIds[owner].pop();
-        delete _ownedTokenIndex[tokenId];
-        userRecCount[owner] -= 1;
+        _userRecs[user].pop();
+        delete _userRecIndex[recId];
     }
 
-    function _addListedToken(uint256 tokenId) private {
-        _listedTokenIndex[tokenId] = _listedTokenIds.length;
-        _listedTokenIds.push(tokenId);
+    function _addListedRec(uint256 recId) private {
+        _listedRecIndex[recId] = _listedRecIds.length;
+        _listedRecIds.push(recId);
     }
 
-    function _removeListedToken(uint256 tokenId) private {
-        uint256 lastIndex = _listedTokenIds.length - 1;
-        uint256 index = _listedTokenIndex[tokenId];
+    function _removeListedRec(uint256 recId) private {
+        uint256 lastIndex = _listedRecIds.length - 1;
+        uint256 index = _listedRecIndex[recId];
 
         if (index != lastIndex) {
-            uint256 lastTokenId = _listedTokenIds[lastIndex];
-            _listedTokenIds[index] = lastTokenId;
-            _listedTokenIndex[lastTokenId] = index;
+            uint256 lastRecId = _listedRecIds[lastIndex];
+            _listedRecIds[index] = lastRecId;
+            _listedRecIndex[lastRecId] = index;
         }
 
-        _listedTokenIds.pop();
-        delete _listedTokenIndex[tokenId];
+        _listedRecIds.pop();
+        delete _listedRecIndex[recId];
     }
 }

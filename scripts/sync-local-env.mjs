@@ -4,7 +4,6 @@ import path from "node:path";
 const ROOT = process.cwd();
 const BACKEND_ENV_PATH = path.join(ROOT, "backend", ".env");
 const FRONTEND_ENV_PATH = path.join(ROOT, "frontend", ".env.local");
-const DEFAULT_LOCAL_PRIVATE_KEY = "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80";
 
 function parseEnvFile(filePath) {
   if (!fs.existsSync(filePath)) return {};
@@ -47,17 +46,14 @@ const backendEnv = {
   CORS_ORIGIN: backendExisting.CORS_ORIGIN || "http://localhost:5173",
   RPC_URL: "http://127.0.0.1:8545",
   CONTRACT_ADDRESS: contractAddress,
-  ORACLE_PRIVATE_KEY: DEFAULT_LOCAL_PRIVATE_KEY,
-  SUPABASE_URL: backendExisting.SUPABASE_URL || "https://your-project-ref.supabase.co",
-  SUPABASE_SERVICE_ROLE_KEY: backendExisting.SUPABASE_SERVICE_ROLE_KEY || "your_supabase_secret_key",
-  PINATA_GATEWAY_URL: backendExisting.PINATA_GATEWAY_URL || "https://gateway.pinata.cloud/ipfs",
   NETWORK_NAME: "Hardhat Local"
 };
 
 const frontendEnv = {
-  VITE_API_URL: frontendExisting.VITE_API_URL || "http://localhost:4000",
   VITE_CONTRACT_ADDRESS: contractAddress,
-  VITE_CHAIN_ID: "31337"
+  VITE_CHAIN_ID: "31337",
+  VITE_RPC_URL: "http://127.0.0.1:8545",
+  VITE_ADMIN_ADDRESSES: frontendExisting.VITE_ADMIN_ADDRESSES || "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
 };
 
 writeEnvFile(BACKEND_ENV_PATH, backendEnv);
@@ -65,4 +61,3 @@ writeEnvFile(FRONTEND_ENV_PATH, frontendEnv);
 
 console.log(`Updated backend/.env with local contract ${contractAddress}`);
 console.log(`Updated frontend/.env.local with local contract ${contractAddress}`);
-console.log("Using Hardhat default Account #0 as ORACLE_PRIVATE_KEY for local development.");

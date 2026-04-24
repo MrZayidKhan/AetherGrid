@@ -16,12 +16,11 @@ async function main() {
   console.log(`Deploying AetherGridREC with ${deployer.address}`);
 
   const AetherGridREC = await hre.ethers.getContractFactory("AetherGridREC");
-  const contract = await AetherGridREC.deploy([deployer.address]);
+  const contract = await AetherGridREC.deploy();
   await contract.waitForDeployment();
 
   const address = await contract.getAddress();
   console.log(`AetherGridREC deployed to: ${address}`);
-  console.log(`Admin role granted to: ${deployer.address}`);
   console.log("Set CONTRACT_ADDRESS in backend/.env and VITE_CONTRACT_ADDRESS in frontend/.env.local");
 }
 

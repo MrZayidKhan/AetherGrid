@@ -1,7 +1,9 @@
-import { assertRuntimeConfig, config } from "./config.js";
-import { attachContractListeners } from "./eventSync.js";
+import { config, hasContractConfig } from "./config.js";
 
-assertRuntimeConfig();
-attachContractListeners(console);
-console.log(`AetherGrid event listener attached to ${config.contractAddress}`);
-console.log("Waiting for RECMinted, RECListed, RECSold, and RECRetired events...");
+if (!hasContractConfig()) {
+  console.log("No CONTRACT_ADDRESS configured. Optional analytics listener is disabled.");
+  process.exit(0);
+}
+
+console.log(`Optional analytics backend is configured for ${config.contractAddress} on ${config.networkName}.`);
+console.log("Frontend core flows no longer depend on this listener.");

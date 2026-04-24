@@ -1,15 +1,10 @@
 export const AETHERGRID_ABI = [
-  "event RECMinted(uint256 indexed tokenId, address indexed owner, uint256 amount, bytes32 indexed submissionHash, string metadataURI)",
-  "event RECListed(uint256 indexed tokenId, address indexed seller, uint256 price, uint256 amount)",
-  "event RECSold(uint256 indexed tokenId, address indexed seller, address indexed buyer, uint256 price, uint256 amount)",
-  "event RECRetired(uint256 indexed tokenId, address indexed owner, uint256 amount)",
-  "function mintREC(address to, uint256 amount, string metadataURI, bytes32 submissionHash) external returns (uint256)",
-  "function listREC(uint256 tokenId, uint256 price) external",
-  "function buyREC(uint256 tokenId) external payable",
-  "function retireREC(uint256 tokenId) external",
-  "function listings(uint256 tokenId) view returns (address seller, uint256 price, uint256 amount, bool active)",
-  "function uri(uint256 tokenId) view returns (string)",
-  "function nextTokenId() view returns (uint256)",
-  "function isRetired(uint256 tokenId) view returns (bool)",
-  "function processedSubmissionHashes(bytes32 submissionHash) view returns (bool)"
+  "event REC_Minted(uint256 indexed recId, address indexed owner, uint256 energy, uint256 mintedAt)",
+  "event REC_Listed(uint256 indexed recId, address indexed owner, uint256 price)",
+  "event REC_Sold(uint256 indexed recId, address indexed seller, address indexed buyer, uint256 price)",
+  "function totalMinted() view returns (uint256)",
+  "function totalSold() view returns (uint256)",
+  "function totalVolume() view returns (uint256)",
+  "function getAllRECIds() view returns (uint256[] memory)",
+  "function recs(uint256 recId) view returns (uint256 id, address owner, uint256 energy, bool isListed, uint256 price, uint256 mintedAt)"
 ];

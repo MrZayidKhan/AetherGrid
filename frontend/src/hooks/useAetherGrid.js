@@ -1,74 +1,25 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { getReadContract, getSignerContract, ROLES, toEth } from "../lib/contract";
+import { useCallback, useEffect, useState } from "react";
+import { getReadContract, getSignerContract, toEth, toWei } from "../lib/contract";
 
-async function hydrateRec(contract, tokenId) {
-  const rec = await contract.getRECDetails(tokenId);
-  const listing = rec.listed ? await contract.listings(tokenId) : null;
+function normalizeRec(rec) {
   return {
-    tokenId: Number(tokenId),
+    id: Number(rec.id),
     owner: rec.owner,
-    energyAmount: Number(rec.energyAmount),
-    location: rec.location,
-    timestamp: Number(rec.timestamp) * 1000,
-    listed: Boolean(rec.listed),
-    listing: listing && listing.active
-      ? {
-        seller: listing.seller,
-        priceWei: listing.price,
-        priceEth: toEth(listing.price),
-        active: Boolean(listing.active)
-      }
-      : null
+    energy: Number(rec.energy),
+    isListed: Boolean(rec.isListed),
+    priceWei: rec.price,
+    priceEth: toEth(rec.price),
+    mintedAt: Number(rec.mintedAt) * 1000
   };
 }
 
-export function useAetherGridRole(wallet) {
-  const [role, setRole] = useState(ROLES.NONE);
-  const [loading, setLoading] = useState(false);
-
-  const refresh = useCallback(async () => {
-    if (!wallet) {
-      setRole(ROLES.NONE);
-      return;
-    }
-    setLoading(true);
-    try {
-      const contract = await getReadContract();
-      const next = Number(await contract.roles(wallet));
-      setRole(next);
-    } finally {
-      setLoading(false);
-    }
-  }, [wallet]);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
-
-  const registerProducer = useCallback(async () => {
-    const contract = await getSignerContract();
-    const tx = await contract.registerAsProducer();
-    await tx.wait();
-    await refresh();
-  }, [refresh]);
-
-  const registerBuyer = useCallback(async () => {
-    const contract = await getSignerContract();
-    const tx = await contract.registerAsBuyer();
-    await tx.wait();
-    await refresh();
-  }, [refresh]);
-
-  return { role, loading, refresh, registerProducer, registerBuyer };
-}
-
-export function useUserRecs(wallet) {
+export function useUserRECs(address) {
   const [recs, setRecs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   const refresh = useCallback(async () => {
-    if (!wallet) {
+    if (!address) {
       setRecs([]);
       setError("");
       return;
@@ -76,17 +27,18 @@ export function useUserRecs(wallet) {
     setLoading(true);
     setError("");
     try {
-      const contract = await getReadContract();
-      const tokenIds = await contract.fetchUserRECs(wallet);
-      const hydrated = await Promise.all(tokenIds.map((id) => hydrateRec(contract, id)));
-      hydrated.sort((a, b) => b.tokenId - a.tokenId);
-      setRecs(hydrated);
+      const contract = getReadContract();
+      const raw = await contract.fetchUserRECs(address);
+      console.log("fetchUserRECs raw:", raw);
+      setRecs((raw || []).map(normalizeRec).sort((a, b) => b.id - a.id));
     } catch (err) {
+      console.error("fetchUserRECs error:", err);
       setError(err?.message || String(err));
+      setRecs([]);
     } finally {
       setLoading(false);
     }
-  }, [wallet]);
+  }, [address]);
 
   useEffect(() => {
     refresh();
@@ -95,7 +47,7 @@ export function useUserRecs(wallet) {
   return { recs, loading, error, refresh };
 }
 
-export function useMarketplaceRecs() {
+export function useMarketplaceRECs() {
   const [recs, setRecs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -104,13 +56,14 @@ export function useMarketplaceRecs() {
     setLoading(true);
     setError("");
     try {
-      const contract = await getReadContract();
-      const tokenIds = await contract.fetchMarketplaceRECs();
-      const hydrated = await Promise.all(tokenIds.map((id) => hydrateRec(contract, id)));
-      hydrated.sort((a, b) => b.tokenId - a.tokenId);
-      setRecs(hydrated.filter((rec) => rec.listing?.active));
+      const contract = getReadContract();
+      const raw = await contract.fetchListedRECs();
+      console.log("fetchListedRECs raw:", raw);
+      setRecs((raw || []).map(normalizeRec).sort((a, b) => b.id - a.id));
     } catch (err) {
+      console.error("fetchListedRECs error:", err);
       setError(err?.message || String(err));
+      setRecs([]);
     } finally {
       setLoading(false);
     }
@@ -123,64 +76,72 @@ export function useMarketplaceRecs() {
   return { recs, loading, error, refresh };
 }
 
-export function useAdminAnalytics(wallet) {
+export function useAdminAnalytics(enabled) {
   const [stats, setStats] = useState({ totalMinted: 0, totalSold: 0, totalVolumeEth: "0" });
-  const [users, setUsers] = useState([]);
+  const [userCounts, setUserCounts] = useState([]);
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
   const refresh = useCallback(async () => {
+    if (!enabled) return;
     setLoading(true);
     setError("");
     try {
-      const contract = await getReadContract();
-      const [totalMinted, totalSold, totalVolumeTraded, allUsers, items] = await Promise.all([
+      const contract = getReadContract();
+      const [totalMinted, totalSold, totalVolume, allIds] = await Promise.all([
         contract.totalMinted(),
         contract.totalSold(),
-        contract.totalVolumeTraded(),
-        contract.getAllUsers(),
-        contract.getHistory()
+        contract.totalVolume(),
+        contract.getAllRECIds()
       ]);
 
-      const userCounts = await Promise.all(
-        (allUsers || []).map(async (addr) => ({
-          address: addr,
-          count: Number(await contract.userRecCount(addr))
-        }))
-      );
+      const allRecs = await Promise.all((allIds || []).map((id) => contract.recs(id)));
+      const normalized = allRecs.map(normalizeRec);
+      const counts = Object.values(
+        normalized.reduce((acc, rec) => {
+          const key = rec.owner.toLowerCase();
+          if (!acc[key]) acc[key] = { address: rec.owner, count: 0 };
+          acc[key].count += 1;
+          return acc;
+        }, {})
+      ).sort((a, b) => b.count - a.count);
 
       setStats({
         totalMinted: Number(totalMinted),
         totalSold: Number(totalSold),
-        totalVolumeEth: toEth(totalVolumeTraded)
+        totalVolumeEth: toEth(totalVolume)
       });
-      setUsers(userCounts.sort((a, b) => b.count - a.count));
-      setHistory(
-        (items || [])
-          .map((it) => ({
-            actionType: Number(it.actionType),
-            tokenId: Number(it.tokenId),
-            actor: it.actor,
-            counterparty: it.counterparty,
-            amount: it.amount,
-            amountEth: toEth(it.amount),
-            timestamp: Number(it.timestamp) * 1000
-          }))
-          .sort((a, b) => b.timestamp - a.timestamp)
-      );
+      setUserCounts(counts);
+      setHistory(normalized.sort((a, b) => b.mintedAt - a.mintedAt));
     } catch (err) {
       setError(err?.message || String(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
-    if (!wallet) return;
     refresh();
-  }, [wallet, refresh]);
+  }, [refresh]);
 
-  return { stats, users, history, loading, error, refresh };
+  return { stats, userCounts, history, loading, error, refresh };
 }
 
+export async function mintREC(energy) {
+  const contract = await getSignerContract();
+  const tx = await contract.mintREC(energy);
+  await tx.wait();
+}
+
+export async function listREC(recId, priceEth) {
+  const contract = await getSignerContract();
+  const tx = await contract.listREC(recId, toWei(priceEth));
+  await tx.wait();
+}
+
+export async function buyREC(recId, priceWei) {
+  const contract = await getSignerContract();
+  const tx = await contract.buyREC(recId, { value: priceWei });
+  await tx.wait();
+}

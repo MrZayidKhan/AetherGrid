@@ -6,6 +6,7 @@ artifacts/
 cache/
 typechain-types/
 .env
+.env.*
 .env.local
 .DS_Store
 npm-debug.log*
