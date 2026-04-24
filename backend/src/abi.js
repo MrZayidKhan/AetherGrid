@@ -9,6 +9,7 @@ export const AETHERGRID_ABI = [
   "function retireREC(uint256 tokenId) external",
   "function listings(uint256 tokenId) view returns (address seller, uint256 price, uint256 amount, bool active)",
   "function uri(uint256 tokenId) view returns (string)",
+  "function nextTokenId() view returns (uint256)",
   "function isRetired(uint256 tokenId) view returns (bool)",
   "function processedSubmissionHashes(bytes32 submissionHash) view returns (bool)"
 ];

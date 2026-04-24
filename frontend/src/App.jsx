@@ -34,6 +34,19 @@ const SOURCE_LABELS = {
   biomass: "Biomass"
 };
 
+function suggestEnergyAmount(plant, windowStart, windowEnd) {
+  if (!plant?.expectedCapacityMWh) return "10";
+  const startMs = new Date(windowStart).getTime();
+  const endMs = new Date(windowEnd).getTime();
+  const durationMs = Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs
+    ? endMs - startMs
+    : 60 * 60 * 1000;
+  const durationRatio = durationMs / (24 * 60 * 60 * 1000);
+  // Keep a conservative margin below backend realism thresholds for demo reliability.
+  const suggested = Math.max(1, Math.round(plant.expectedCapacityMWh * durationRatio * 0.7));
+  return String(suggested);
+}
+
 function shortAddress(address) {
   return address ? `${address.slice(0, 6)}...${address.slice(-4)}` : "Not connected";
 }
@@ -263,15 +276,17 @@ function Producer({ wallet, refresh, registry }) {
   const defaultPlant = plants[0];
   const now = new Date();
   const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000);
+  const defaultWindowStart = oneHourAgo.toISOString().slice(0, 16);
+  const defaultWindowEnd = now.toISOString().slice(0, 16);
   const [form, setForm] = useState(() => ({
     source: sources[0] || "solar",
     plantName: defaultPlant?.plantName || "",
     region: defaultPlant?.region || "",
     gridZone: defaultPlant?.gridZone || "",
     location: defaultPlant?.plantName || "",
-    energyAmount: defaultPlant ? String(Math.round(defaultPlant.expectedCapacityMWh * 0.75)) : "120",
-    reportingWindowStart: oneHourAgo.toISOString().slice(0, 16),
-    reportingWindowEnd: now.toISOString().slice(0, 16),
+    energyAmount: suggestEnergyAmount(defaultPlant, defaultWindowStart, defaultWindowEnd),
+    reportingWindowStart: defaultWindowStart,
+    reportingWindowEnd: defaultWindowEnd,
     timestamp: now.toISOString().slice(0, 16),
     meterId: defaultPlant ? `${defaultPlant.gridZone}-MTR-001` : "WEST-IN-MTR-001"
   }));
@@ -290,7 +305,7 @@ function Producer({ wallet, refresh, registry }) {
       region: nextPlant.region,
       gridZone: nextPlant.gridZone,
       location: nextPlant.plantName,
-      energyAmount: String(Math.round(nextPlant.expectedCapacityMWh * 0.75)),
+      energyAmount: suggestEnergyAmount(nextPlant, current.reportingWindowStart, current.reportingWindowEnd),
       meterId: `${nextPlant.gridZone}-MTR-001`
     }));
   }, [source, registry]);
@@ -304,7 +319,7 @@ function Producer({ wallet, refresh, registry }) {
       region: plant.region,
       gridZone: plant.gridZone,
       location: plant.plantName,
-      energyAmount: String(Math.round(plant.expectedCapacityMWh * 0.75)),
+      energyAmount: suggestEnergyAmount(plant, current.reportingWindowStart, current.reportingWindowEnd),
       meterId: `${plant.gridZone}-MTR-001`
     }));
   }
