@@ -132,31 +132,48 @@ router.post("/mint-rec", async (req, res, next) => {
       : transferMintLog
         ? Number(transferMintLog.args.id)
         : expectedTokenId ?? inferredTokenId ?? null;
-    const tokenIdResolved = Number.isFinite(tokenId);
-    await upsertUser(supabase, verification.normalized.owner);
-    if (tokenIdResolved) {
-      await syncMinted({
-        tokenId,
-        owner: verification.normalized.owner,
-        metadata: { ...verification.normalized, metadataURI, txHash: receipt.hash }
-      });
+    let resolvedTokenId = Number.isFinite(tokenId) ? tokenId : null;
+    if (!Number.isFinite(resolvedTokenId)) {
+      try {
+        const filter = contract.filters.RECMinted(
+          null,
+          verification.normalized.owner,
+          null,
+          verification.normalized.submissionHash
+        );
+        const logs = await contract.queryFilter(filter, receipt.blockNumber, receipt.blockNumber);
+        const matched = logs.find((event) => event.transactionHash === receipt.hash) || logs[0];
+        if (matched?.args?.tokenId !== undefined) {
+          resolvedTokenId = Number(matched.args.tokenId);
+        }
+      } catch {}
     }
+
+    if (!Number.isFinite(resolvedTokenId)) {
+      throw new Error("Mint succeeded but tokenId could not be resolved for indexing.");
+    }
+
+    await upsertUser(supabase, verification.normalized.owner);
+    await syncMinted({
+      tokenId: resolvedTokenId,
+      owner: verification.normalized.owner,
+      metadata: { ...verification.normalized, metadataURI, txHash: receipt.hash }
+    });
     await upsertSubmission(supabase, {
       submission_hash: verification.normalized.submissionHash,
       wallet_address: verification.normalized.owner,
       payload: verification.normalized,
       status: "minted",
-      token_id: tokenIdResolved ? tokenId : null,
+      token_id: resolvedTokenId,
       tx_hash: receipt.hash
     });
 
     res.status(201).json({
       ok: true,
-      tokenId: tokenIdResolved ? tokenId : null,
+      tokenId: resolvedTokenId,
       txHash: receipt.hash,
       metadataURI,
-      verification,
-      warning: tokenIdResolved ? undefined : "Mint confirmed but tokenId could not be inferred from logs."
+      verification
     });
   } catch (error) {
     const verification = verifyEnergyPayload(req.body || {});
@@ -172,16 +189,7 @@ router.post("/mint-rec", async (req, res, next) => {
         }
       } catch {}
     }
-    console.error("mint-rec failed:", error);
-    return res.status(200).json({
-      ok: false,
-      tokenId: null,
-      txHash: null,
-      metadataURI: null,
-      verification,
-      error: error.shortMessage || error.message || "Mint failed",
-      warning: "Mint request failed upstream; verification succeeded locally."
-    });
+    next(error);
   }
 });
 
@@ -193,13 +201,11 @@ router.get("/recs", async (_req, res, next) => {
       .select("*")
       .order("token_id", { ascending: false });
     if (error) {
-      console.error("Failed to fetch recs:", error);
-      return res.status(200).json([]);
+      throw error;
     }
     res.json(data || []);
   } catch (error) {
-    console.error("Unexpected /recs handler failure:", error);
-    res.status(200).json([]);
+    next(error);
   }
 });
 
@@ -213,8 +219,7 @@ router.get("/listings", async (_req, res, next) => {
       .order("token_id", { ascending: false });
 
     if (listingsError) {
-      console.error("Failed to fetch listings:", listingsError);
-      return res.status(200).json([]);
+      throw listingsError;
     }
 
     const tokenIds = (listings || []).map((listing) => Number(listing.token_id)).filter((id) => Number.isFinite(id));
@@ -238,8 +243,7 @@ router.get("/listings", async (_req, res, next) => {
       recs: recByTokenId.get(Number(listing.token_id)) || null
     })));
   } catch (error) {
-    console.error("Unexpected /listings handler failure:", error);
-    res.status(200).json([]);
+    next(error);
   }
 });
 
