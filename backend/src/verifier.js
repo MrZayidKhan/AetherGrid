@@ -95,14 +95,24 @@ export function verifyEnergyPayload(payload) {
   const gridZone = String(payload.gridZone || "").trim().toUpperCase();
   const owner = String(payload.owner || "").toLowerCase().trim();
   const reportingWindowStart = new Date(payload.reportingWindowStart || payload.timestamp || Date.now());
-  const reportingWindowEnd = new Date(payload.reportingWindowEnd || payload.timestamp || Date.now());
+  const reportingWindowEnd = new Date(
+    payload.reportingWindowEnd || (payload.reportingWindowStart ? new Date(payload.reportingWindowStart).getTime() + MIN_WINDOW_MS : Date.now())
+  );
   const now = Date.now();
+  const hasValidTimestamp = !Number.isNaN(timestamp.getTime());
+  const hasValidWindowStart = !Number.isNaN(reportingWindowStart.getTime());
+  const hasValidWindowEnd = !Number.isNaN(reportingWindowEnd.getTime());
+  const safeTimestampIso = hasValidTimestamp ? timestamp.toISOString() : new Date(now).toISOString();
+  const safeWindowStartIso = hasValidWindowStart ? reportingWindowStart.toISOString() : safeTimestampIso;
+  const safeWindowEndIso = hasValidWindowEnd
+    ? reportingWindowEnd.toISOString()
+    : new Date(new Date(safeWindowStartIso).getTime() + MIN_WINDOW_MS).toISOString();
 
   if (!Number.isFinite(energyAmount) || energyAmount <= 0 || energyAmount > 100000) {
     errors.push("energyAmount must be between 0 and 100000 MWh");
   }
 
-  if (Number.isNaN(timestamp.getTime())) {
+  if (!hasValidTimestamp) {
     errors.push("timestamp must be a valid ISO date");
   } else if (timestamp.getTime() < now - MAX_AGE_MS || timestamp.getTime() > now + FUTURE_DRIFT_MS) {
     errors.push("timestamp must be within the last 24 hours and no more than 5 minutes in the future");
@@ -128,7 +138,7 @@ export function verifyEnergyPayload(payload) {
     errors.push("gridZone must be 4-16 characters using uppercase letters and hyphens");
   }
 
-  if (Number.isNaN(reportingWindowStart.getTime()) || Number.isNaN(reportingWindowEnd.getTime())) {
+  if (!hasValidWindowStart || !hasValidWindowEnd) {
     errors.push("reporting window must use valid ISO dates");
   } else {
     const durationMs = reportingWindowEnd.getTime() - reportingWindowStart.getTime();
@@ -153,9 +163,9 @@ export function verifyEnergyPayload(payload) {
     plantName,
     region,
     gridZone,
-    timestamp: timestamp.toISOString(),
-    reportingWindowStart: reportingWindowStart.toISOString(),
-    reportingWindowEnd: reportingWindowEnd.toISOString()
+    timestamp: safeTimestampIso,
+    reportingWindowStart: safeWindowStartIso,
+    reportingWindowEnd: safeWindowEndIso
   });
   if (iot.sensorConfidence < 0.9) errors.push("sensor confidence too low");
   if (iot.inverterEfficiency < 0.9) errors.push("inverter efficiency below verification threshold");
@@ -188,9 +198,9 @@ export function verifyEnergyPayload(payload) {
     region,
     gridZone,
     location,
-    timestamp: timestamp.toISOString(),
-    reportingWindowStart: reportingWindowStart.toISOString(),
-    reportingWindowEnd: reportingWindowEnd.toISOString(),
+    timestamp: safeTimestampIso,
+    reportingWindowStart: safeWindowStartIso,
+    reportingWindowEnd: safeWindowEndIso,
     meterId: iot.meterId
   });
   const submissionHash = computeSubmissionHash(submissionRecord);
@@ -206,9 +216,9 @@ export function verifyEnergyPayload(payload) {
       region,
       gridZone,
       location,
-      timestamp: timestamp.toISOString(),
-      reportingWindowStart: reportingWindowStart.toISOString(),
-      reportingWindowEnd: reportingWindowEnd.toISOString(),
+      timestamp: safeTimestampIso,
+      reportingWindowStart: safeWindowStartIso,
+      reportingWindowEnd: safeWindowEndIso,
       amount: Math.max(1, Math.round(energyAmount)),
       meterId: iot.meterId,
       iot,

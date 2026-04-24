@@ -11,6 +11,9 @@ import { attachContractListeners } from "./eventSync.js";
 import { syncMinted } from "./eventSync.js";
 
 const app = express();
+const erc1155Interface = new ethers.Interface([
+  "event TransferSingle(address indexed operator, address indexed from, address indexed to, uint256 id, uint256 value)"
+]);
 
 app.use(helmet());
 app.use(cors({ origin: config.corsOrigin, credentials: true }));
@@ -71,6 +74,26 @@ router.post("/mint-rec", async (req, res, next) => {
 
     const metadataURI = buildMetadataURI(verification.normalized);
     const contract = getOracleContract();
+    let inferredTokenId = null;
+    try {
+      const { data: latestRec } = await supabase
+        .from("recs")
+        .select("token_id")
+        .order("token_id", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      inferredTokenId = latestRec?.token_id ? Number(latestRec.token_id) + 1 : null;
+    } catch {
+      inferredTokenId = null;
+    }
+    let expectedTokenId = null;
+    if (typeof contract.nextTokenId === "function") {
+      try {
+        expectedTokenId = Number(await contract.nextTokenId());
+      } catch {
+        expectedTokenId = null;
+      }
+    }
     const tx = await contract.mintREC(
       verification.normalized.owner,
       verification.normalized.amount,
@@ -88,32 +111,52 @@ router.post("/mint-rec", async (req, res, next) => {
       })
       .find((log) => log?.name === "RECMinted");
 
-    if (!mintedLog) {
-      throw new Error("Mint transaction completed but RECMinted event was not found.");
-    }
+    const transferMintLog = !mintedLog
+      ? receipt.logs
+        .map((log) => {
+          try {
+            return erc1155Interface.parseLog(log);
+          } catch {
+            return null;
+          }
+        })
+        .find((log) =>
+          log?.name === "TransferSingle" &&
+          String(log.args.from).toLowerCase() === ethers.ZeroAddress &&
+          String(log.args.to).toLowerCase() === verification.normalized.owner.toLowerCase()
+        )
+      : null;
 
-    const tokenId = Number(mintedLog.args.tokenId);
+    const tokenId = mintedLog
+      ? Number(mintedLog.args.tokenId)
+      : transferMintLog
+        ? Number(transferMintLog.args.id)
+        : expectedTokenId ?? inferredTokenId ?? null;
+    const tokenIdResolved = Number.isFinite(tokenId);
     await upsertUser(supabase, verification.normalized.owner);
-    await syncMinted({
-      tokenId,
-      owner: verification.normalized.owner,
-      metadata: { ...verification.normalized, metadataURI, txHash: receipt.hash }
-    });
+    if (tokenIdResolved) {
+      await syncMinted({
+        tokenId,
+        owner: verification.normalized.owner,
+        metadata: { ...verification.normalized, metadataURI, txHash: receipt.hash }
+      });
+    }
     await upsertSubmission(supabase, {
       submission_hash: verification.normalized.submissionHash,
       wallet_address: verification.normalized.owner,
       payload: verification.normalized,
       status: "minted",
-      token_id: tokenId,
+      token_id: tokenIdResolved ? tokenId : null,
       tx_hash: receipt.hash
     });
 
     res.status(201).json({
       ok: true,
-      tokenId,
+      tokenId: tokenIdResolved ? tokenId : null,
       txHash: receipt.hash,
       metadataURI,
-      verification
+      verification,
+      warning: tokenIdResolved ? undefined : "Mint confirmed but tokenId could not be inferred from logs."
     });
   } catch (error) {
     if (req.body?.owner) {
