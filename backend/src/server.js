@@ -16,7 +16,19 @@ const erc1155Interface = new ethers.Interface([
 ]);
 
 app.use(helmet());
-app.use(cors({ origin: config.corsOrigin, credentials: true }));
+app.use(cors({
+  credentials: true,
+  origin(origin, callback) {
+    // Allow server-to-server and local tooling requests without an Origin header.
+    if (!origin) return callback(null, true);
+
+    if (config.corsOrigins.includes("*") || config.corsOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error(`CORS blocked for origin: ${origin}`));
+  }
+}));
 app.use(express.json({ limit: "1mb" }));
 app.use(morgan("dev"));
 
