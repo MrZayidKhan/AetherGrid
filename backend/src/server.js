@@ -17,7 +17,9 @@ app.use(cors({ origin: config.corsOrigin, credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 app.use(morgan("dev"));
 
-app.get("/health", (_req, res) => {
+const router = express.Router();
+
+router.get("/health", (_req, res) => {
   res.json({
     ok: true,
     service: "aethergrid-backend",
@@ -26,23 +28,23 @@ app.get("/health", (_req, res) => {
   });
 });
 
-app.get("/config", (_req, res) => {
+router.get("/config", (_req, res) => {
   res.json({
     network: config.networkName,
     contractAddress: config.contractAddress
   });
 });
 
-app.get("/plant-registry", (_req, res) => {
+router.get("/plant-registry", (_req, res) => {
   res.json(getPlantRegistry());
 });
 
-app.post("/verify-energy", (req, res) => {
+router.post("/verify-energy", (req, res) => {
   const result = verifyEnergyPayload(req.body);
   res.status(result.valid ? 200 : 422).json(result);
 });
 
-app.post("/mint-rec", async (req, res, next) => {
+router.post("/mint-rec", async (req, res, next) => {
   try {
     const verification = verifyEnergyPayload(req.body);
     if (!verification.valid) {
@@ -131,7 +133,7 @@ app.post("/mint-rec", async (req, res, next) => {
   }
 });
 
-app.get("/recs", async (_req, res, next) => {
+router.get("/recs", async (_req, res, next) => {
   try {
     const supabase = getSupabase();
     const { data, error } = await supabase
@@ -145,7 +147,7 @@ app.get("/recs", async (_req, res, next) => {
   }
 });
 
-app.get("/listings", async (_req, res, next) => {
+router.get("/listings", async (_req, res, next) => {
   try {
     const supabase = getSupabase();
     const { data, error } = await supabase
@@ -158,6 +160,17 @@ app.get("/listings", async (_req, res, next) => {
   } catch (error) {
     next(error);
   }
+});
+
+// Keep legacy root routes working while supporting explicit /api prefix.
+app.use("/", router);
+app.use("/api", router);
+
+app.use((_req, res) => {
+  res.status(404).json({
+    ok: false,
+    error: "Not found"
+  });
 });
 
 app.use((error, _req, res, _next) => {
