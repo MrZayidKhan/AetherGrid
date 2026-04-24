@@ -1,17 +1,23 @@
 import { BrowserProvider, Contract, parseEther } from "ethers";
 
 export const AETHERGRID_ABI = [
-  "event RECMinted(uint256 indexed tokenId, address indexed owner)",
-  "event RECListed(uint256 indexed tokenId, uint256 price)",
-  "event RECSold(uint256 indexed tokenId, address indexed buyer)",
-  "event RECRetired(uint256 indexed tokenId)",
+  "event REC_Minted(uint256 indexed tokenId, address indexed owner, uint256 energyAmount, string location, uint256 timestamp)",
+  "event REC_Listed(uint256 indexed tokenId, address indexed owner, uint256 price)",
+  "event REC_Sold(uint256 indexed tokenId, address indexed seller, address indexed buyer, uint256 price)",
   "function listREC(uint256 tokenId, uint256 price) external",
   "function buyREC(uint256 tokenId) external payable",
-  "function retireREC(uint256 tokenId) external",
-  "function listings(uint256 tokenId) view returns (address seller, uint256 price, uint256 amount, bool active)",
-  "function balanceOf(address account, uint256 id) view returns (uint256)",
-  "function isRetired(uint256 tokenId) view returns (bool)",
-  "function uri(uint256 tokenId) view returns (string)"
+  "function mintREC(uint256 energyAmount, string location) external returns (uint256)",
+  "function setRole(address user, uint8 role) external",
+  "function roles(address user) view returns (uint8)",
+  "function recs(uint256 tokenId) view returns (address owner, uint256 energyAmount, string location, uint256 timestamp, bool listed, bool exists)",
+  "function listings(uint256 tokenId) view returns (address seller, uint256 price, bool active)",
+  "function fetchUserRECs(address user) view returns (uint256[] memory)",
+  "function fetchMarketplaceRECs() view returns (uint256[] memory)",
+  "function getAllUsers() view returns (address[] memory)",
+  "function userRecCount(address user) view returns (uint256)",
+  "function totalMinted() view returns (uint256)",
+  "function totalSold() view returns (uint256)",
+  "function totalVolumeTraded() view returns (uint256)"
 ];
 
 export const CONTRACT_ADDRESS = import.meta.env.VITE_CONTRACT_ADDRESS;
@@ -88,6 +94,14 @@ export async function getSignerContract() {
   const provider = new BrowserProvider(window.ethereum);
   const signer = await provider.getSigner();
   return new Contract(CONTRACT_ADDRESS, AETHERGRID_ABI, signer);
+}
+
+export async function getReadContract() {
+  if (!window.ethereum) throw new Error("MetaMask is not installed");
+  if (!CONTRACT_ADDRESS) throw new Error("VITE_CONTRACT_ADDRESS is not configured");
+  await ensureTargetChain();
+  const provider = new BrowserProvider(window.ethereum);
+  return new Contract(CONTRACT_ADDRESS, AETHERGRID_ABI, provider);
 }
 
 export function toWei(ethValue) {

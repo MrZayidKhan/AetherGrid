@@ -2,10 +2,15 @@ import dotenv from "dotenv";
 
 dotenv.config();
 const effectiveRpcUrl = process.env.RPC_URL || process.env.NGROK_PUBLIC_URL || "https://rpc-amoy.polygon.technology";
+const corsOriginRaw = process.env.CORS_ORIGIN || "http://localhost:5173";
+const corsOrigins = corsOriginRaw
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 export const config = {
   port: Number(process.env.PORT || 4000),
-  corsOrigin: process.env.CORS_ORIGIN || "http://localhost:5173",
+  corsOrigins,
   rpcUrl: effectiveRpcUrl,
   contractAddress: process.env.CONTRACT_ADDRESS || "",
   oraclePrivateKey: process.env.ORACLE_PRIVATE_KEY || "",
