@@ -1,4 +1,4 @@
-import { BrowserProvider, Contract, JsonRpcProvider, formatEther, parseEther } from "ethers";
+import { BrowserProvider, Contract, Interface, JsonRpcProvider, ZeroAddress, formatEther, parseEther } from "ethers";
 
 export const AETHERGRID_ABI = [
   "event REC_Minted(uint256 indexed recId, address indexed owner, uint256 energy, uint256 mintedAt)",
@@ -122,5 +122,34 @@ export function toEth(value) {
     return formatEther(value ?? 0n);
   } catch {
     return "0";
+  }
+}
+
+export async function probeContractCompatibility() {
+  if (!CONTRACT_ADDRESS) {
+    return {
+      ok: false,
+      error: "Missing VITE_CONTRACT_ADDRESS."
+    };
+  }
+
+  try {
+    const provider = getReadProvider();
+    const iface = new Interface(AETHERGRID_ABI);
+    const data = iface.encodeFunctionData("fetchUserRECs", [ZeroAddress]);
+    const result = await provider.call({ to: CONTRACT_ADDRESS, data });
+    if (result === "0x") {
+      return {
+        ok: false,
+        error: "Configured contract does not implement fetchUserRECs(address). Redeploy the latest contract and update VITE_CONTRACT_ADDRESS."
+      };
+    }
+    iface.decodeFunctionResult("fetchUserRECs", result);
+    return { ok: true, error: "" };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error?.message || "Contract compatibility probe failed."
+    };
   }
 }

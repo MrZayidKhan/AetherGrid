@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { getReadContract, getSignerContract, toEth, toWei } from "../lib/contract";
+import { getReadContract, getSignerContract, probeContractCompatibility, toEth, toWei } from "../lib/contract";
 
 function normalizeRec(rec) {
   return {
@@ -33,7 +33,11 @@ export function useUserRECs(address) {
       setRecs((raw || []).map(normalizeRec).sort((a, b) => b.id - a.id));
     } catch (err) {
       console.error("fetchUserRECs error:", err);
-      setError(err?.message || String(err));
+      if (String(err?.message || "").includes("could not decode result data")) {
+        setError("Contract ABI mismatch detected. Redeploy the latest contract and update VITE_CONTRACT_ADDRESS before using the dashboard.");
+      } else {
+        setError(err?.message || String(err));
+      }
       setRecs([]);
     } finally {
       setLoading(false);
@@ -62,7 +66,11 @@ export function useMarketplaceRECs() {
       setRecs((raw || []).map(normalizeRec).sort((a, b) => b.id - a.id));
     } catch (err) {
       console.error("fetchListedRECs error:", err);
-      setError(err?.message || String(err));
+      if (String(err?.message || "").includes("could not decode result data")) {
+        setError("Contract ABI mismatch detected. Redeploy the latest contract and update VITE_CONTRACT_ADDRESS before using the marketplace.");
+      } else {
+        setError(err?.message || String(err));
+      }
       setRecs([]);
     } finally {
       setLoading(false);
@@ -126,6 +134,22 @@ export function useAdminAnalytics(enabled) {
   }, [refresh]);
 
   return { stats, userCounts, history, loading, error, refresh };
+}
+
+export function useContractCompatibility() {
+  const [status, setStatus] = useState({ checking: true, ok: false, error: "" });
+
+  const refresh = useCallback(async () => {
+    setStatus({ checking: true, ok: false, error: "" });
+    const result = await probeContractCompatibility();
+    setStatus({ checking: false, ok: result.ok, error: result.error || "" });
+  }, []);
+
+  useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  return { ...status, refresh };
 }
 
 export async function mintREC(energy) {
