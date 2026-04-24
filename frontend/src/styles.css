@@ -1,0 +1,61 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap");
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  color: #f8fafc;
+  background: #040816;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #040816;
+}
+
+.glass {
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(22px);
+  box-shadow: 0 30px 80px rgba(2, 6, 23, 0.45);
+}
+
+.aether-gradient {
+  background: linear-gradient(110deg, #0ea5e9, #6d5dfc, #d946ef, #0ea5e9);
+  background-size: 220% 220%;
+}
+
+.text-aether {
+  background: linear-gradient(110deg, #0369a1, #5b21b6, #c026d3);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.button-primary {
+  @apply inline-flex items-center justify-center gap-2 rounded-md px-4 py-3 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-60;
+  background: linear-gradient(110deg, #0891b2, #4f46e5, #c026d3);
+  box-shadow: 0 18px 44px rgba(34, 211, 238, 0.16);
+}
+
+.button-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 22px 56px rgba(79, 70, 229, 0.4);
+}
+
+.button-ghost {
+  @apply inline-flex items-center justify-center gap-2 rounded-md border border-white/10 bg-white/5 px-4 py-3 text-sm font-semibold text-slate-200 transition hover:border-cyan-400/30 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60;
+}
+
+.input {
+  @apply w-full rounded-md border border-white/10 bg-slate-950/60 px-4 py-3 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-cyan-400/40 focus:ring-4 focus:ring-cyan-500/10;
+}
+
+.status-pill {
+  @apply inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold;
+}

@@ -1,0 +1,181 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import morgan from "morgan";
+import { ethers } from "ethers";
+import { config, assertRuntimeConfig } from "./config.js";
+import { getOracleContract } from "./contract.js";
+import { getSupabase, getSubmissionByHash, upsertSubmission, upsertUser } from "./supabase.js";
+import { verifyEnergyPayload, buildMetadataURI, getPlantRegistry } from "./verifier.js";
+import { attachContractListeners } from "./eventSync.js";
+import { syncMinted } from "./eventSync.js";
+
+const app = express();
+
+app.use(helmet());
+app.use(cors({ origin: config.corsOrigin, credentials: true }));
+app.use(express.json({ limit: "1mb" }));
+app.use(morgan("dev"));
+
+app.get("/health", (_req, res) => {
+  res.json({
+    ok: true,
+    service: "aethergrid-backend",
+    network: config.networkName,
+    contractAddress: config.contractAddress
+  });
+});
+
+app.get("/config", (_req, res) => {
+  res.json({
+    network: config.networkName,
+    contractAddress: config.contractAddress
+  });
+});
+
+app.get("/plant-registry", (_req, res) => {
+  res.json(getPlantRegistry());
+});
+
+app.post("/verify-energy", (req, res) => {
+  const result = verifyEnergyPayload(req.body);
+  res.status(result.valid ? 200 : 422).json(result);
+});
+
+app.post("/mint-rec", async (req, res, next) => {
+  try {
+    const verification = verifyEnergyPayload(req.body);
+    if (!verification.valid) {
+      return res.status(422).json(verification);
+    }
+
+    const supabase = getSupabase();
+    const existingSubmission = await getSubmissionByHash(supabase, verification.normalized.submissionHash);
+    if (existingSubmission?.status === "minted") {
+      return res.status(409).json({
+        ok: false,
+        error: "Duplicate energy submission already minted",
+        submissionHash: verification.normalized.submissionHash,
+        tokenId: existingSubmission.token_id
+      });
+    }
+
+    await upsertSubmission(supabase, {
+      submission_hash: verification.normalized.submissionHash,
+      wallet_address: verification.normalized.owner,
+      payload: verification.normalized,
+      status: "pending"
+    });
+
+    const metadataURI = buildMetadataURI(verification.normalized);
+    const contract = getOracleContract();
+    const tx = await contract.mintREC(
+      verification.normalized.owner,
+      verification.normalized.amount,
+      metadataURI,
+      verification.normalized.submissionHash
+    );
+    const receipt = await tx.wait();
+    const mintedLog = receipt.logs
+      .map((log) => {
+        try {
+          return contract.interface.parseLog(log);
+        } catch {
+          return null;
+        }
+      })
+      .find((log) => log?.name === "RECMinted");
+
+    if (!mintedLog) {
+      throw new Error("Mint transaction completed but RECMinted event was not found.");
+    }
+
+    const tokenId = Number(mintedLog.args.tokenId);
+    await upsertUser(supabase, verification.normalized.owner);
+    await syncMinted({
+      tokenId,
+      owner: verification.normalized.owner,
+      metadata: { ...verification.normalized, metadataURI, txHash: receipt.hash }
+    });
+    await upsertSubmission(supabase, {
+      submission_hash: verification.normalized.submissionHash,
+      wallet_address: verification.normalized.owner,
+      payload: verification.normalized,
+      status: "minted",
+      token_id: tokenId,
+      tx_hash: receipt.hash
+    });
+
+    res.status(201).json({
+      ok: true,
+      tokenId,
+      txHash: receipt.hash,
+      metadataURI,
+      verification
+    });
+  } catch (error) {
+    if (req.body?.owner) {
+      try {
+        const verification = verifyEnergyPayload(req.body);
+        if (verification.normalized?.submissionHash) {
+          await upsertSubmission(getSupabase(), {
+            submission_hash: verification.normalized.submissionHash,
+            wallet_address: verification.normalized.owner,
+            payload: verification.normalized,
+            status: "failed"
+          });
+        }
+      } catch {}
+    }
+    next(error);
+  }
+});
+
+app.get("/recs", async (_req, res, next) => {
+  try {
+    const supabase = getSupabase();
+    const { data, error } = await supabase
+      .from("recs")
+      .select("*")
+      .order("token_id", { ascending: false });
+    if (error) throw error;
+    res.json(data);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.get("/listings", async (_req, res, next) => {
+  try {
+    const supabase = getSupabase();
+    const { data, error } = await supabase
+      .from("listings")
+      .select("*, recs(*)")
+      .eq("active", true)
+      .order("token_id", { ascending: false });
+    if (error) throw error;
+    res.json(data);
+  } catch (error) {
+    next(error);
+  }
+});
+
+app.use((error, _req, res, _next) => {
+  console.error(error);
+  res.status(500).json({
+    ok: false,
+    error: error.shortMessage || error.message || "Unexpected server error"
+  });
+});
+
+try {
+  assertRuntimeConfig();
+  attachContractListeners(console);
+  app.listen(config.port, () => {
+    console.log(`AetherGrid API listening on http://localhost:${config.port}`);
+    console.log(`Mirroring contract ${config.contractAddress} on ${config.networkName}`);
+  });
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}

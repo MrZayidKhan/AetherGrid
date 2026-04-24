@@ -1,0 +1,26 @@
+{
+  "name": "aethergrid",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Hackathon-ready decentralized Renewable Energy Credit platform.",
+  "workspaces": [
+    "contracts",
+    "backend",
+    "frontend"
+  ],
+  "scripts": {
+    "install:all": "npm install --workspaces",
+    "compile": "npm --workspace contracts run compile",
+    "chain:local": "npm --workspace contracts run node",
+    "dev:local": "node scripts/dev-local.mjs",
+    "env:local": "node scripts/sync-local-env.mjs",
+    "deploy:local": "npm --workspace contracts run deploy:local",
+    "deploy:amoy": "npm --workspace contracts run deploy:amoy",
+    "backend:dev": "npm --workspace backend run dev",
+    "frontend:dev": "npm --workspace frontend run dev",
+    "build": "npm --workspace frontend run build"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
