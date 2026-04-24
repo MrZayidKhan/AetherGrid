@@ -496,7 +496,7 @@ function ListingCard({ listing, wallet, refresh }) {
         <div>
           <p className="text-sm font-bold uppercase tracking-[0.18em] text-cyan-300">REC #{listing.token_id}</p>
           <h3 className="mt-2 text-2xl font-extrabold text-white">{rec.energy_amount || "Verified"} MWh</h3>
-          <p className="mt-2 text-sm text-slate-400">{SOURCE_LABELS[rec.source] || rec.source || "renewable"} • {rec.location || rec.region || "verified asset"}</p>
+          <p className="mt-2 text-sm text-slate-400">{SOURCE_LABELS[rec.source] || rec.source || "renewable"} ï¿½ {rec.location || rec.region || "verified asset"}</p>
         </div>
         <StatusPill tone="success">Live lot</StatusPill>
       </div>
@@ -601,7 +601,7 @@ function HistoryPage({ recs, listings }) {
           {events.map((event) => (
             <div key={event.key} className="rounded-xl border border-white/10 bg-white/[0.04] p-4">
               <div className="flex items-start justify-between gap-4">
-                <div><p className="font-extrabold text-white">{event.title}</p><p className="mt-1 text-sm text-slate-400">REC #{event.token} • {event.detail}</p></div>
+                <div><p className="font-extrabold text-white">{event.title}</p><p className="mt-1 text-sm text-slate-400">REC #{event.token} ï¿½ {event.detail}</p></div>
                 <p className="text-sm text-slate-500">{formatDate(event.time)}</p>
               </div>
             </div>
@@ -616,7 +616,7 @@ function HistoryPage({ recs, listings }) {
 function RecRow({ rec }) {
   return (
     <Link to={`/recs/${rec.token_id}`} className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] p-4 transition hover:border-cyan-400/30 hover:bg-white/[0.06]">
-      <div><p className="font-extrabold text-white">REC #{rec.token_id}</p><p className="mt-1 text-sm text-slate-400">{rec.energy_amount || "Verified"} MWh • {SOURCE_LABELS[rec.source] || rec.source || "renewable"}</p></div>
+      <div><p className="font-extrabold text-white">REC #{rec.token_id}</p><p className="mt-1 text-sm text-slate-400">{rec.energy_amount || "Verified"} MWh ï¿½ {SOURCE_LABELS[rec.source] || rec.source || "renewable"}</p></div>
       <StatusPill tone={rec.status === "retired" ? "warning" : "success"}>{rec.status}</StatusPill>
     </Link>
   );
