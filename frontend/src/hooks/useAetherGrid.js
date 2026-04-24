@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { BrowserProvider } from "ethers";
 import { getReadContract, getSignerContract, probeContractCompatibility, toEth, toWei } from "../lib/contract";
 
 function normalizeRec(rec) {
@@ -165,6 +166,28 @@ export async function listREC(recId, priceEth) {
 }
 
 export async function buyREC(recId, priceWei) {
+  const readContract = getReadContract();
+  const listedRecs = await readContract.fetchListedRECs();
+  const latest = (listedRecs || []).find((rec) => Number(rec.id) === Number(recId));
+
+  if (!latest) {
+    throw new Error(`REC #${recId} is no longer listed.`);
+  }
+
+  const latestPrice = latest.price;
+  if (latestPrice !== priceWei) {
+    throw new Error(`REC #${recId} price changed to ${toEth(latestPrice)} ETH. Refresh the marketplace and try again.`);
+  }
+
+  if (window.ethereum) {
+    const provider = new BrowserProvider(window.ethereum);
+    const signer = await provider.getSigner();
+    const buyerAddress = (await signer.getAddress()).toLowerCase();
+    if ((latest.owner || "").toLowerCase() === buyerAddress) {
+      throw new Error("You cannot buy your own REC. Switch to a different wallet.");
+    }
+  }
+
   const contract = await getSignerContract();
   const tx = await contract.buyREC(recId, { value: priceWei });
   await tx.wait();

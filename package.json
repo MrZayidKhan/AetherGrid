@@ -17,6 +17,8 @@
     "env:ngrok:once": "node scripts/watch-ngrok-rpc.mjs --once",
     "env:ngrok": "node scripts/watch-ngrok-rpc.mjs",
     "env:ngrok:render": "node scripts/print-ngrok-render-env.mjs",
+    "env:ngrok:vercel": "node scripts/print-ngrok-vercel-env.mjs",
+    "verify:contract": "node scripts/verify-contract-deployment.mjs",
     "deploy:local": "npm --workspace contracts run deploy:local",
     "deploy:amoy": "npm --workspace contracts run deploy:amoy",
     "backend:dev": "npm --workspace backend run dev",

@@ -1,5 +1,28 @@
 const hre = require("hardhat");
 require("dotenv").config();
+const fs = require("node:fs");
+const path = require("node:path");
+
+function writeDeploymentRecord(networkName, deployer, address) {
+  const root = path.resolve(__dirname, "..", "..");
+  const deploymentDir = path.join(root, ".deployment");
+  if (!fs.existsSync(deploymentDir)) {
+    fs.mkdirSync(deploymentDir, { recursive: true });
+  }
+
+  const payload = {
+    network: networkName,
+    deployer,
+    contractAddress: address,
+    deployedAt: new Date().toISOString()
+  };
+
+  fs.writeFileSync(
+    path.join(deploymentDir, `${networkName}.json`),
+    `${JSON.stringify(payload, null, 2)}\n`,
+    "utf8"
+  );
+}
 
 async function main() {
   const networkName = hre.network.name;
@@ -20,8 +43,14 @@ async function main() {
   await contract.waitForDeployment();
 
   const address = await contract.getAddress();
+  writeDeploymentRecord(networkName, deployer.address, address);
+
   console.log(`AetherGridREC deployed to: ${address}`);
-  console.log("Set CONTRACT_ADDRESS in backend/.env and VITE_CONTRACT_ADDRESS in frontend/.env.local");
+  console.log("");
+  console.log("Use these values:");
+  console.log(`CONTRACT_ADDRESS=${address}`);
+  console.log(`VITE_CONTRACT_ADDRESS=${address}`);
+  console.log(`Deployment record written to .deployment/${networkName}.json`);
 }
 
 main().catch((error) => {

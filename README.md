@@ -1,23 +1,23 @@
 # AetherGrid
 
-AetherGrid is a hackathon-ready decentralized Renewable Energy Credit (REC) MVP.
+AetherGrid is a contract-first Renewable Energy Credit marketplace MVP.
 
-The platform uses a hybrid architecture:
+The current working architecture is:
 
-- Polygon Amoy smart contract is the source of truth.
-- Solidity ERC1155 contract mints, lists, sells, and retires full REC batches.
-- Node.js + Express backend simulates IoT verification, calls oracle minting, and mirrors contract events.
-- Supabase stores an indexed read model only.
-- React + Tailwind frontend provides a futuristic MetaMask-driven user interface.
+- Smart contract is the source of truth
+- Frontend reads REC inventory and marketplace state directly from the contract
+- Backend is optional analytics support and should not block mint/list/buy flows
+- Local Hardhat plus ngrok is supported for demo access
+- Polygon Amoy can still be used for a more stable public deployment
 
 ## Folder Structure
 
 ```text
 AetherGrid/
-  contracts/        Hardhat + Solidity ERC1155 REC contract
-  backend/          Express API, oracle simulation, event listener
+  contracts/        Hardhat + Solidity marketplace contract
+  backend/          Optional analytics API
   frontend/         Vite React + Tailwind dApp
-  supabase/         SQL schema for indexing tables
+  supabase/         Legacy indexing assets
   README.md
   SETUP.md
   INSTALL.md
@@ -109,33 +109,31 @@ npm --workspace frontend run dev
 
 Open `http://localhost:5173`.
 
-## Polygon Amoy Run Flow
+## Hardhat + ngrok Demo Flow
 
-For live shared testing on Amoy:
+If you are demoing from a local Hardhat chain exposed over ngrok:
+
+1. Start Hardhat and keep it running
+2. Deploy the contract to that exact node
+3. Run:
 
 ```bash
-npm --workspace contracts run compile
-npm --workspace contracts run deploy:amoy
-npm --workspace backend run dev
-npm --workspace frontend run dev
+npm run env:ngrok:vercel
 ```
 
-Before running those commands:
+4. Copy the printed values into Vercel:
+   - `VITE_CONTRACT_ADDRESS`
+   - `VITE_CHAIN_ID=31337`
+   - `VITE_RPC_URL=<your ngrok RPC URL>`
+5. Redeploy Vercel
+6. Run:
 
-- fund the deployer/oracle wallet with Amoy POL
-- create Supabase tables from `supabase/schema.sql`
-- set `contracts/.env`, `backend/.env`, and `frontend/.env.local`
+```bash
+npm run verify:contract
+```
 
-## Core Lifecycle
+That check confirms the configured RPC URL and contract address are pointing at a contract that really implements `fetchUserRECs(address)`.
 
-1. Producer submits renewable energy telemetry in the Producer Panel.
-2. Backend validates source, timestamp, energy range, and simulated IoT quality.
-3. Backend oracle wallet calls `mintREC`.
-4. REC owner lists the full token batch on-chain.
-5. Buyer purchases with Polygon Amoy testnet native token.
-6. Contract transfers ownership from escrow to buyer.
-7. Buyer retires the REC, burning the batch and marking it unusable.
+## Polygon Amoy Run Flow
 
-## Production Notes
-
-This MVP keeps metadata as data URIs for easy hackathon deployment. For production, pin metadata to IPFS or an immutable storage provider, harden oracle verification, and add historical backfill for event indexing.
+For a less fragile public deployment, deploy the contract to Amoy and then point Vercel/Render at the Amoy RPC and contract address instead of a local ngrok tunnel.
