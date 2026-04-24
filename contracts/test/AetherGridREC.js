@@ -40,28 +40,27 @@ describe("AetherGridREC", function () {
     await contract.connect(admin).setRole(buyer.address, 2);
 
     await contract.connect(producer).mintREC(50, "Gujarat, IN");
-    await expect(contract.connect(buyer).listREC(1, ethers.parseEther("0.1"))).to.be.revertedWith("Producer only");
+    await expect(contract.connect(buyer).listREC(1, ethers.parseEther("0.1"))).to.be.revertedWith("Not REC owner");
 
     await contract.connect(producer).listREC(1, ethers.parseEther("0.1"));
     await expect(contract.connect(buyer).buyREC(1, { value: ethers.parseEther("0.01") })).to.be.revertedWith("Incorrect payment");
   });
 
   it("allows buyer to relist after purchase and blocks non-owner listing", async function () {
-    const { contract, oracle, seller, buyer } = await deployFixture();
-    const submissionHash = ethers.keccak256(ethers.toUtf8Bytes("submission-relist"));
+    const { contract, admin, producer, buyer } = await deployFixture();
+    await contract.connect(admin).setRole(producer.address, 1);
+    await contract.connect(admin).setRole(buyer.address, 2);
 
-    await contract.connect(oracle).mintREC(seller.address, 20, "ipfs://rec-3", submissionHash);
-    await contract.connect(seller).listREC(1, ethers.parseEther("0.10"));
+    await contract.connect(producer).mintREC(20, "Sindh, PK");
+    await contract.connect(producer).listREC(1, ethers.parseEther("0.10"));
     await contract.connect(buyer).buyREC(1, { value: ethers.parseEther("0.10") });
 
-    expect(await contract.balanceOf(buyer.address, 1)).to.equal(20n);
-
     await expect(
-      contract.connect(seller).listREC(1, ethers.parseEther("0.20"))
-    ).to.be.revertedWith("Not token owner");
+      contract.connect(producer).listREC(1, ethers.parseEther("0.20"))
+    ).to.be.revertedWith("Not REC owner");
 
     await expect(
       contract.connect(buyer).listREC(1, ethers.parseEther("0.20"))
-    ).to.emit(contract, "RECListed");
+    ).to.emit(contract, "REC_Listed");
   });
 });

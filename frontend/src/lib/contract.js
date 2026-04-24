@@ -1,23 +1,29 @@
-import { BrowserProvider, Contract, parseEther } from "ethers";
+import { BrowserProvider, Contract, formatEther, parseEther } from "ethers";
 
 export const AETHERGRID_ABI = [
   "event REC_Minted(uint256 indexed tokenId, address indexed owner, uint256 energyAmount, string location, uint256 timestamp)",
   "event REC_Listed(uint256 indexed tokenId, address indexed owner, uint256 price)",
   "event REC_Sold(uint256 indexed tokenId, address indexed seller, address indexed buyer, uint256 price)",
+  "event RoleUpdated(address indexed user, uint8 indexed role)",
   "function listREC(uint256 tokenId, uint256 price) external",
   "function buyREC(uint256 tokenId) external payable",
   "function mintREC(uint256 energyAmount, string location) external returns (uint256)",
+  "function registerAsProducer() external",
+  "function registerAsBuyer() external",
   "function setRole(address user, uint8 role) external",
   "function roles(address user) view returns (uint8)",
   "function recs(uint256 tokenId) view returns (address owner, uint256 energyAmount, string location, uint256 timestamp, bool listed, bool exists)",
   "function listings(uint256 tokenId) view returns (address seller, uint256 price, bool active)",
   "function fetchUserRECs(address user) view returns (uint256[] memory)",
   "function fetchMarketplaceRECs() view returns (uint256[] memory)",
+  "function getRECDetails(uint256 tokenId) view returns (tuple(address owner, uint256 energyAmount, string location, uint256 timestamp, bool listed, bool exists))",
   "function getAllUsers() view returns (address[] memory)",
   "function userRecCount(address user) view returns (uint256)",
   "function totalMinted() view returns (uint256)",
   "function totalSold() view returns (uint256)",
-  "function totalVolumeTraded() view returns (uint256)"
+  "function totalVolumeTraded() view returns (uint256)",
+  "function getTradeHistory() view returns (tuple(uint256 tokenId, address seller, address buyer, uint256 price, uint256 timestamp)[] memory)",
+  "function getHistory() view returns (tuple(uint8 actionType, uint256 tokenId, address actor, address counterparty, uint256 amount, uint256 timestamp)[] memory)"
 ];
 
 export const CONTRACT_ADDRESS = import.meta.env.VITE_CONTRACT_ADDRESS;
@@ -116,3 +122,18 @@ export async function getReadContract() {
 export function toWei(ethValue) {
   return parseEther(String(ethValue || "0"));
 }
+
+export function toEth(weiValue) {
+  try {
+    return formatEther(weiValue ?? 0n);
+  } catch {
+    return "0";
+  }
+}
+
+export const ROLES = {
+  NONE: 0,
+  PRODUCER: 1,
+  BUYER: 2,
+  ADMIN: 3
+};

@@ -11,6 +11,12 @@ contract AetherGridREC is ReentrancyGuard {
         ADMIN
     }
 
+    enum ActionType {
+        MINT,
+        LIST,
+        BUY
+    }
+
     struct REC {
         address owner;
         uint256 energyAmount;
@@ -34,6 +40,15 @@ contract AetherGridREC is ReentrancyGuard {
         uint256 timestamp;
     }
 
+    struct HistoryItem {
+        ActionType actionType;
+        uint256 tokenId;
+        address actor;
+        address counterparty;
+        uint256 amount;
+        uint256 timestamp;
+    }
+
     uint256 public nextTokenId = 1;
     uint256 public totalMinted;
     uint256 public totalSold;
@@ -53,6 +68,7 @@ contract AetherGridREC is ReentrancyGuard {
     mapping(uint256 => uint256) private _listedTokenIndex;
 
     Trade[] private _trades;
+    HistoryItem[] private _history;
 
     event RoleUpdated(address indexed user, Role indexed role);
     event REC_Minted(
@@ -83,6 +99,11 @@ contract AetherGridREC is ReentrancyGuard {
         _;
     }
 
+    modifier onlyRegistered() {
+        require(roles[msg.sender] != Role.NONE, "Role required");
+        _;
+    }
+
     constructor(address[] memory adminAddresses) {
         roles[msg.sender] = Role.ADMIN;
         _trackUser(msg.sender);
@@ -95,6 +116,20 @@ contract AetherGridREC is ReentrancyGuard {
             _trackUser(admin);
             emit RoleUpdated(admin, Role.ADMIN);
         }
+    }
+
+    function registerAsProducer() external {
+        require(roles[msg.sender] != Role.ADMIN, "Admin role immutable");
+        roles[msg.sender] = Role.PRODUCER;
+        _trackUser(msg.sender);
+        emit RoleUpdated(msg.sender, Role.PRODUCER);
+    }
+
+    function registerAsBuyer() external {
+        require(roles[msg.sender] != Role.ADMIN, "Admin role immutable");
+        roles[msg.sender] = Role.BUYER;
+        _trackUser(msg.sender);
+        emit RoleUpdated(msg.sender, Role.BUYER);
     }
 
     function setRole(address user, Role role) external onlyAdmin {
@@ -122,11 +157,21 @@ contract AetherGridREC is ReentrancyGuard {
         totalMinted += 1;
         _addOwnedToken(msg.sender, tokenId);
         _trackUser(msg.sender);
+        _history.push(
+            HistoryItem({
+                actionType: ActionType.MINT,
+                tokenId: tokenId,
+                actor: msg.sender,
+                counterparty: address(0),
+                amount: energyAmount,
+                timestamp: block.timestamp
+            })
+        );
 
         emit REC_Minted(tokenId, msg.sender, energyAmount, location, block.timestamp);
     }
 
-    function listREC(uint256 tokenId, uint256 price) external onlyProducer {
+    function listREC(uint256 tokenId, uint256 price) external onlyRegistered {
         require(price > 0, "Price must be > 0");
         REC storage rec = recs[tokenId];
         require(rec.exists, "REC not found");
@@ -140,6 +185,16 @@ contract AetherGridREC is ReentrancyGuard {
             active: true
         });
         _addListedToken(tokenId);
+        _history.push(
+            HistoryItem({
+                actionType: ActionType.LIST,
+                tokenId: tokenId,
+                actor: msg.sender,
+                counterparty: address(0),
+                amount: price,
+                timestamp: block.timestamp
+            })
+        );
 
         emit REC_Listed(tokenId, msg.sender, price);
     }
@@ -174,6 +229,16 @@ contract AetherGridREC is ReentrancyGuard {
                 timestamp: block.timestamp
             })
         );
+        _history.push(
+            HistoryItem({
+                actionType: ActionType.BUY,
+                tokenId: tokenId,
+                actor: msg.sender,
+                counterparty: listing.seller,
+                amount: listing.price,
+                timestamp: block.timestamp
+            })
+        );
 
         (bool paid, ) = payable(listing.seller).call{value: msg.value}("");
         require(paid, "Payment failed");
@@ -195,6 +260,10 @@ contract AetherGridREC is ReentrancyGuard {
 
     function getTradeHistory() external view returns (Trade[] memory) {
         return _trades;
+    }
+
+    function getHistory() external view returns (HistoryItem[] memory) {
+        return _history;
     }
 
     function getRECDetails(uint256 tokenId) external view returns (REC memory) {
