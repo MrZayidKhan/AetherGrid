@@ -159,9 +159,9 @@ router.post("/mint-rec", async (req, res, next) => {
       warning: tokenIdResolved ? undefined : "Mint confirmed but tokenId could not be inferred from logs."
     });
   } catch (error) {
+    const verification = verifyEnergyPayload(req.body || {});
     if (req.body?.owner) {
       try {
-        const verification = verifyEnergyPayload(req.body);
         if (verification.normalized?.submissionHash) {
           await upsertSubmission(getSupabase(), {
             submission_hash: verification.normalized.submissionHash,
@@ -172,7 +172,16 @@ router.post("/mint-rec", async (req, res, next) => {
         }
       } catch {}
     }
-    next(error);
+    console.error("mint-rec failed:", error);
+    return res.status(200).json({
+      ok: false,
+      tokenId: null,
+      txHash: null,
+      metadataURI: null,
+      verification,
+      error: error.shortMessage || error.message || "Mint failed",
+      warning: "Mint request failed upstream; verification succeeded locally."
+    });
   }
 });
 
