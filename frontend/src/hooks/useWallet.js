@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { connectWallet, ensureTargetChain, getConfiguredChain } from "../lib/contract";
+import { connectWallet, ensureTargetChain, getConfiguredChain, isAdminAddress } from "../lib/contract";
 
 export function useWallet() {
   const [address, setAddress] = useState("");
   const [chainId, setChainId] = useState(null);
   const [connecting, setConnecting] = useState(false);
   const [error, setError] = useState("");
+  const [sessionKey, setSessionKey] = useState(0);
 
   const hasProvider = typeof window !== "undefined" && Boolean(window.ethereum);
 
@@ -25,6 +26,7 @@ export function useWallet() {
       await ensureTargetChain();
       const next = await connectWallet();
       setAddress(next || "");
+      setSessionKey((value) => value + 1);
       await refreshChain();
       return next || "";
     } catch (err) {
@@ -39,9 +41,11 @@ export function useWallet() {
     if (!hasProvider) return undefined;
     const onAccountsChanged = (accounts) => {
       setAddress(accounts?.[0] || "");
+      setSessionKey((value) => value + 1);
       setError("");
     };
     const onChainChanged = () => {
+      setSessionKey((value) => value + 1);
       refreshChain();
     };
 
@@ -55,6 +59,7 @@ export function useWallet() {
   }, [hasProvider, refreshChain]);
 
   const networkLabel = useMemo(() => getConfiguredChain().chainName, []);
+  const isAdmin = useMemo(() => isAdminAddress(address), [address]);
 
   return {
     address,
@@ -63,7 +68,8 @@ export function useWallet() {
     error,
     hasProvider,
     networkLabel,
+    isAdmin,
+    sessionKey,
     connect
   };
 }
-

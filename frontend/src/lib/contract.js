@@ -4,16 +4,23 @@ export const AETHERGRID_ABI = [
   "event REC_Minted(uint256 indexed recId, address indexed owner, uint256 energy, uint256 mintedAt)",
   "event REC_Listed(uint256 indexed recId, address indexed owner, uint256 price)",
   "event REC_Sold(uint256 indexed recId, address indexed seller, address indexed buyer, uint256 price)",
+  "event REC_MetadataAttached(uint256 indexed recId, string plant, string location, string sourceType, uint256 timestamp)",
+  "event REC_FractionSold(uint256 indexed sourceRecId, uint256 indexed buyerRecId, address indexed seller, address buyer, uint256 amount, uint256 pricePerUnit, uint256 totalPrice)",
   "function mintREC(uint256 energy) external returns (uint256)",
+  "function mintREC(uint256 energy, string plant, string location, string sourceType) external returns (uint256)",
   "function listREC(uint256 recId, uint256 price) external",
   "function buyREC(uint256 recId) external payable",
-  "function fetchUserRECs(address user) view returns ((uint256 id, address owner, uint256 energy, bool isListed, uint256 price, uint256 mintedAt)[] memory)",
-  "function fetchListedRECs() view returns ((uint256 id, address owner, uint256 energy, bool isListed, uint256 price, uint256 mintedAt)[] memory)",
+  "function buyREC(uint256 recId, uint256 amount) external payable",
+  "function fetchUserRECs(address user) view returns ((uint256 id, address owner, uint256 energy, bool isListed, uint256 price, uint256 mintedAt, string plant, string location, string sourceType, uint256 timestamp, uint256 totalEnergy, uint256 availableEnergy, uint256 pricePerUnit, uint256 parentRecId)[] memory)",
+  "function fetchListedRECs() view returns ((uint256 id, address owner, uint256 energy, bool isListed, uint256 price, uint256 mintedAt, string plant, string location, string sourceType, uint256 timestamp, uint256 totalEnergy, uint256 availableEnergy, uint256 pricePerUnit, uint256 parentRecId)[] memory)",
+  "function fetchKnownUsers() view returns (address[] memory)",
   "function getAllRECIds() view returns (uint256[] memory)",
   "function totalMinted() view returns (uint256)",
   "function totalSold() view returns (uint256)",
   "function totalVolume() view returns (uint256)",
-  "function recs(uint256 recId) view returns (uint256 id, address owner, uint256 energy, bool isListed, uint256 price, uint256 mintedAt)"
+  "function totalTransactions() view returns (uint256)",
+  "function totalEnergyTraded() view returns (uint256)",
+  "function recs(uint256 recId) view returns (uint256 id, address owner, uint256 energy, bool isListed, uint256 price, uint256 mintedAt, string plant, string location, string sourceType, uint256 timestamp, uint256 totalEnergy, uint256 availableEnergy, uint256 pricePerUnit, uint256 parentRecId)"
 ];
 
 export const CONTRACT_ADDRESS = import.meta.env.VITE_CONTRACT_ADDRESS;
@@ -123,6 +130,29 @@ export function toEth(value) {
   } catch {
     return "0";
   }
+}
+
+export function formatContractError(error) {
+  const message = String(error?.shortMessage || error?.message || error);
+  if (message.includes("Cannot buy own REC")) {
+    return "You cannot buy your own REC. Switch to a different wallet.";
+  }
+  if (message.includes("Incorrect payment")) {
+    return "Incorrect payment amount. Refresh pricing and try again.";
+  }
+  if (message.includes("REC is not listed")) {
+    return "This REC is no longer listed.";
+  }
+  if (message.includes("Amount exceeds available")) {
+    return "Requested amount exceeds the listed energy.";
+  }
+  if (message.includes("Only owner can list")) {
+    return "Only the REC owner can list this lot.";
+  }
+  if (message.includes("user rejected") || message.includes("User denied")) {
+    return "Transaction was cancelled in MetaMask.";
+  }
+  return message;
 }
 
 export async function probeContractCompatibility() {
