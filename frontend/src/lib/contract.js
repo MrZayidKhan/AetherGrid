@@ -17,6 +17,7 @@ export const AETHERGRID_ABI = [
 export const CONTRACT_ADDRESS = import.meta.env.VITE_CONTRACT_ADDRESS;
 export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000";
 const CONFIGURED_CHAIN_ID = Number(import.meta.env.VITE_CHAIN_ID || 80002);
+let pendingWalletRequest = null;
 
 const CHAIN_CONFIG = {
   80002: {
@@ -77,9 +78,17 @@ export async function ensureTargetChain() {
 
 export async function connectWallet() {
   if (!window.ethereum) throw new Error("MetaMask is not installed");
-  await ensureTargetChain();
-  const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
-  return accounts[0];
+  if (pendingWalletRequest) return pendingWalletRequest;
+  pendingWalletRequest = (async () => {
+    await ensureTargetChain();
+    const accounts = await window.ethereum.request({ method: "eth_requestAccounts" });
+    return accounts[0];
+  })();
+  try {
+    return await pendingWalletRequest;
+  } finally {
+    pendingWalletRequest = null;
+  }
 }
 
 export async function getSignerContract() {

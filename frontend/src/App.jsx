@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { api } from "./lib/api";
 import { connectWallet, CONTRACT_ADDRESS, getConfiguredChain, getSignerContract, shortChainLabel, toWei } from "./lib/contract";
+import { useMarketplaceRECs, useUserRECs } from "./hooks/useRecData";
 
 const SOURCE_LABELS = {
   solar: "Solar",
@@ -96,7 +97,7 @@ function EmptyState({ title, body }) {
   );
 }
 
-function Shell({ wallet, onConnect, network, children }) {
+function Shell({ wallet, onConnect, network, connecting, children }) {
   const nav = [
     ["Dashboard", "/dashboard", Gauge],
     ["Producer", "/producer", RadioTower],
@@ -142,8 +143,8 @@ function Shell({ wallet, onConnect, network, children }) {
               <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">Network</p>
               <p className="text-sm font-semibold text-cyan-300">{network}</p>
             </div>
-            <button className="button-primary min-w-[164px]" onClick={onConnect}>
-              <Wallet size={17} />{wallet ? shortAddress(wallet) : "Connect Wallet"}
+            <button className="button-primary min-w-[164px]" onClick={onConnect} disabled={connecting}>
+              <Wallet size={17} />{connecting ? "Connecting..." : wallet ? shortAddress(wallet) : "Connect Wallet"}
             </button>
           </div>
         </div>
@@ -232,26 +233,27 @@ function Stat({ icon: Icon, label, value, detail }) {
     </div>
   );
 }
-function Dashboard({ recs, listings, system, refreshing, refresh }) {
-  const retired = recs.filter((rec) => rec.status === "retired").length;
-  const active = recs.length - retired;
-  const liveValue = listings.reduce((sum, listing) => sum + Number(listing.price || 0), 0).toFixed(3);
+function Dashboard({ userRecs, listings, wallet, system, refreshing, refresh }) {
+  const retired = userRecs.filter((rec) => rec.status === "retired").length;
+  const active = userRecs.length - retired;
+  const myListings = listings.filter((listing) => listing.seller?.toLowerCase() === wallet?.toLowerCase());
+  const liveValue = myListings.reduce((sum, listing) => sum + Number(listing.price || 0), 0).toFixed(3);
 
   return (
     <Page title="Market Overview" subtitle="Track issuance throughput, live listings, and contract connectivity across the REC lifecycle." actions={<button className="button-ghost" onClick={refresh}>{refreshing ? <LoaderCircle className="animate-spin" size={16} /> : <RefreshCw size={16} />}Refresh</button>}>
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <Stat icon={Leaf} label="Indexed RECs" value={recs.length} detail="Supabase mirror" />
+        <Stat icon={Leaf} label="My RECs" value={userRecs.length} detail="Wallet-scoped view" />
         <Stat icon={ShieldCheck} label="Tradable lots" value={active} detail="Active market inventory" />
         <Stat icon={Flame} label="Retired claims" value={retired} detail="Finalized environmental claim" />
-        <Stat icon={CircleDollarSign} label="Open market value" value={`${liveValue} ETH`} detail="All live listings" />
+        <Stat icon={CircleDollarSign} label="My live listing value" value={`${liveValue} ETH`} detail="Listings created by your wallet" />
       </div>
 
       <div className="mt-6 grid gap-5 xl:grid-cols-[1.15fr_0.85fr]">
         <section className="glass rounded-xl p-5">
           <div className="flex items-center justify-between"><h2 className="text-xl font-extrabold text-white">Recent REC inventory</h2><StatusPill tone="accent">{system.network || shortChainLabel(getConfiguredChain().chainId)}</StatusPill></div>
           <div className="mt-4 space-y-3">
-            {recs.slice(0, 6).map((rec) => <RecRow key={rec.token_id} rec={rec} />)}
-            {!recs.length && <EmptyState title="No issued RECs yet" body="Use the Producer panel to certify plant output and mint your first REC batch." />}
+            {userRecs.slice(0, 6).map((rec) => <RecRow key={rec.token_id} rec={rec} />)}
+            {!userRecs.length && <EmptyState title="No RECs owned by this wallet" body="Mint from Producer or switch MetaMask account to view another user's inventory." />}
           </div>
         </section>
 
@@ -623,12 +625,15 @@ function RecRow({ rec }) {
 }
 export default function App() {
   const [wallet, setWallet] = useState("");
+  const [connecting, setConnecting] = useState(false);
   const [recs, setRecs] = useState([]);
   const [listings, setListings] = useState([]);
   const [error, setError] = useState("");
   const [refreshing, setRefreshing] = useState(false);
   const [registry, setRegistry] = useState({});
   const [system, setSystem] = useState({ healthOk: false, network: "", contractAddress: "" });
+  const userRecs = useUserRECs(recs, wallet);
+  const marketplaceListings = useMarketplaceRECs(listings);
 
   async function refresh() {
     setRefreshing(true);
@@ -654,11 +659,15 @@ export default function App() {
   }
 
   async function handleConnect() {
+    if (connecting) return;
+    setConnecting(true);
     try {
       setWallet(await connectWallet());
       setError("");
     } catch (connectError) {
       setError(connectError.message);
+    } finally {
+      setConnecting(false);
     }
   }
 
@@ -670,21 +679,28 @@ export default function App() {
 
   useEffect(() => {
     if (!window.ethereum) return undefined;
-    const onAccounts = (accounts) => setWallet(accounts[0] || "");
+    const onAccounts = (accounts) => {
+      setWallet(accounts[0] || "");
+    };
     window.ethereum.on("accountsChanged", onAccounts);
     return () => window.ethereum.removeListener("accountsChanged", onAccounts);
   }, []);
 
+  useEffect(() => {
+    if (!wallet) return;
+    refresh();
+  }, [wallet]);
+
   const appContext = useMemo(() => ({ wallet, recs, listings, refresh }), [wallet, recs, listings]);
 
   return (
-    <Shell wallet={wallet} onConnect={handleConnect} network={system.network || shortChainLabel(getConfiguredChain().chainId)}>
+    <Shell wallet={wallet} onConnect={handleConnect} connecting={connecting} network={system.network || shortChainLabel(getConfiguredChain().chainId)}>
       {error && <div className="mx-auto mt-4 max-w-7xl px-4"><div className="rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm font-semibold text-rose-200">{error}</div></div>}
       <Routes>
         <Route path="/" element={<Hero wallet={wallet} onConnect={handleConnect} system={system} recs={recs} listings={listings} />} />
-        <Route path="/dashboard" element={<Dashboard {...appContext} system={system} refreshing={refreshing} refresh={refresh} />} />
+        <Route path="/dashboard" element={<Dashboard wallet={wallet} userRecs={userRecs} listings={listings} system={system} refreshing={refreshing} refresh={refresh} />} />
         <Route path="/producer" element={<Producer {...appContext} registry={registry} />} />
-        <Route path="/marketplace" element={<Marketplace {...appContext} />} />
+        <Route path="/marketplace" element={<Marketplace wallet={wallet} listings={marketplaceListings} refresh={refresh} />} />
         <Route path="/recs/:tokenId" element={<RecDetail {...appContext} />} />
         <Route path="/history" element={<HistoryPage {...appContext} />} />
       </Routes>

@@ -2,6 +2,10 @@ import { ethers } from "ethers";
 import { getReadContract } from "./contract.js";
 import { getSupabase, upsertUser } from "./supabase.js";
 
+function normalizeAddress(value) {
+  return String(value || "").toLowerCase();
+}
+
 function decodeMetadata(metadataURI) {
   try {
     if (!metadataURI?.startsWith("data:application/json;base64,")) return {};
@@ -22,11 +26,12 @@ function decodeMetadata(metadataURI) {
 
 export async function syncMinted({ tokenId, owner, metadata = {} }) {
   const supabase = getSupabase();
-  await upsertUser(supabase, owner);
+  const normalizedOwner = normalizeAddress(owner);
+  await upsertUser(supabase, normalizedOwner);
   const decodedMetadata = decodeMetadata(metadata.metadataURI);
   const { error } = await supabase.from("recs").upsert({
     token_id: Number(tokenId),
-    owner: owner.toLowerCase(),
+    owner: normalizedOwner,
     energy_amount: metadata.energyAmount ?? decodedMetadata.energyAmount ?? null,
     source: metadata.source ?? decodedMetadata.source ?? null,
     location: metadata.location ?? decodedMetadata.location ?? null,
@@ -41,11 +46,12 @@ export async function syncMinted({ tokenId, owner, metadata = {} }) {
 
 export async function syncListed({ tokenId, price, seller }) {
   const supabase = getSupabase();
-  await upsertUser(supabase, seller);
+  const normalizedSeller = normalizeAddress(seller);
+  await upsertUser(supabase, normalizedSeller);
   const { error: listingError } = await supabase.from("listings").upsert({
     token_id: Number(tokenId),
     price: ethers.formatEther(price),
-    seller: seller.toLowerCase(),
+    seller: normalizedSeller,
     active: true
   }, { onConflict: "token_id" });
   if (listingError) throw listingError;
@@ -53,10 +59,11 @@ export async function syncListed({ tokenId, price, seller }) {
 
 export async function syncSold({ tokenId, buyer }) {
   const supabase = getSupabase();
-  await upsertUser(supabase, buyer);
+  const normalizedBuyer = normalizeAddress(buyer);
+  await upsertUser(supabase, normalizedBuyer);
   const { error: recError } = await supabase
     .from("recs")
-    .update({ owner: buyer.toLowerCase() })
+    .update({ owner: normalizedBuyer })
     .eq("token_id", Number(tokenId));
   if (recError) throw recError;
 
