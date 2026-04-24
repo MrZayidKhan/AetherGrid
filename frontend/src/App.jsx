@@ -295,9 +295,28 @@ function Producer({ wallet, refresh, registry }) {
   const [preview, setPreview] = useState(null);
 
   useEffect(() => {
+    if (!sources.length) return;
+    if (!sources.includes(source)) {
+      const firstSource = sources[0];
+      setSource(firstSource);
+      setForm((current) => ({ ...current, source: firstSource }));
+    }
+  }, [sources, source]);
+
+  useEffect(() => {
     const nextPlants = registry[source]?.sites || [];
     const nextPlant = nextPlants[0];
-    if (!nextPlant) return;
+    if (!nextPlant) {
+      setForm((current) => ({
+        ...current,
+        source,
+        plantName: "",
+        region: "",
+        gridZone: "",
+        location: ""
+      }));
+      return;
+    }
     setForm((current) => ({
       ...current,
       source,
@@ -381,7 +400,11 @@ function Producer({ wallet, refresh, registry }) {
       <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr]">
         <form onSubmit={submit} className="glass rounded-xl p-6">
           <div className="grid gap-4 md:grid-cols-2">
-            <Field label="Renewable source"><select className="input" value={source} onChange={(event) => setSource(event.target.value)}>{sources.map((item) => <option key={item} value={item}>{SOURCE_LABELS[item] || item}</option>)}</select></Field>
+            <Field label="Renewable source"><select className="input" value={source} onChange={(event) => {
+              const nextSource = event.target.value;
+              setSource(nextSource);
+              setForm((current) => ({ ...current, source: nextSource }));
+            }}>{sources.map((item) => <option key={item} value={item}>{SOURCE_LABELS[item] || item}</option>)}</select></Field>
             <Field label="Plant profile"><select className="input" value={form.plantName} onChange={(event) => updatePlant(event.target.value)}>{plants.map((plant) => <option key={plant.plantName} value={plant.plantName}>{plant.plantName}</option>)}</select></Field>
             <Field label="Region"><input className="input" value={form.region} onChange={(event) => setForm({ ...form, region: event.target.value })} required /></Field>
             <Field label="Grid zone"><input className="input" value={form.gridZone} onChange={(event) => setForm({ ...form, gridZone: event.target.value.toUpperCase() })} required /></Field>
