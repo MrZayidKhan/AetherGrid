@@ -361,7 +361,13 @@ function Producer({ wallet, refresh, registry }) {
       };
       const result = await api.mintRec(payload);
       setPreview(result.verification);
-      setStatus(`Minted REC #${result.tokenId}. Submission ${result.verification.normalized.submissionHash.slice(0, 12)}...`);
+      if (result.ok === false) {
+        setStatus(result.error || result.warning || "Mint did not complete on-chain.");
+      } else {
+        const tokenLabel = result.tokenId ?? "pending";
+        const hashPreview = result.verification?.normalized?.submissionHash?.slice(0, 12) || "n/a";
+        setStatus(`Minted REC #${tokenLabel}. Submission ${hashPreview}...`);
+      }
       await refresh();
     } catch (error) {
       setStatus(error.message);
