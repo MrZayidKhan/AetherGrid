@@ -146,7 +146,8 @@ router.get("/recs", async (_req, res, next) => {
     }
     res.json(data || []);
   } catch (error) {
-    next(error);
+    console.error("Unexpected /recs handler failure:", error);
+    res.status(200).json([]);
   }
 });
 
@@ -185,7 +186,8 @@ router.get("/listings", async (_req, res, next) => {
       recs: recByTokenId.get(Number(listing.token_id)) || null
     })));
   } catch (error) {
-    next(error);
+    console.error("Unexpected /listings handler failure:", error);
+    res.status(200).json([]);
   }
 });
 
