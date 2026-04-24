@@ -135,6 +135,13 @@ export async function probeContractCompatibility() {
 
   try {
     const provider = getReadProvider();
+    const code = await provider.getCode(CONTRACT_ADDRESS);
+    if (!code || code === "0x") {
+      return {
+        ok: false,
+        error: `No contract code found at ${CONTRACT_ADDRESS} on ${getTargetChain().chainName}. Deploy the latest contract to this chain and update VITE_CONTRACT_ADDRESS.`
+      };
+    }
     const iface = new Interface(AETHERGRID_ABI);
     const data = iface.encodeFunctionData("fetchUserRECs", [ZeroAddress]);
     const result = await provider.call({ to: CONTRACT_ADDRESS, data });
