@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from "react";
-import { BrowserProvider } from "ethers";
 import { getReadContract, getSignerContract, probeContractCompatibility, toEth, toWei } from "../lib/contract";
 
 function normalizeRec(rec) {
@@ -166,29 +165,24 @@ export async function listREC(recId, priceEth) {
 }
 
 export async function buyREC(recId, priceWei) {
-  const readContract = getReadContract();
-  const listedRecs = await readContract.fetchListedRECs();
-  const latest = (listedRecs || []).find((rec) => Number(rec.id) === Number(recId));
-
-  if (!latest) {
-    throw new Error(`REC #${recId} is no longer listed.`);
-  }
-
-  const latestPrice = latest.price;
-  if (latestPrice !== priceWei) {
-    throw new Error(`REC #${recId} price changed to ${toEth(latestPrice)} ETH. Refresh the marketplace and try again.`);
-  }
-
-  if (window.ethereum) {
-    const provider = new BrowserProvider(window.ethereum);
-    const signer = await provider.getSigner();
-    const buyerAddress = (await signer.getAddress()).toLowerCase();
-    if ((latest.owner || "").toLowerCase() === buyerAddress) {
+  const contract = await getSignerContract();
+  try {
+    const tx = await contract.buyREC(recId, { value: priceWei });
+    await tx.wait();
+  } catch (error) {
+    const message = String(error?.shortMessage || error?.message || error);
+    if (message.includes("Cannot buy own REC")) {
       throw new Error("You cannot buy your own REC. Switch to a different wallet.");
     }
+    if (message.includes("Incorrect payment")) {
+      throw new Error("Incorrect payment amount. Refresh the marketplace and try again.");
+    }
+    if (message.includes("REC is not listed")) {
+      throw new Error(`REC #${recId} is no longer listed.`);
+    }
+    if (message.includes("user rejected") || message.includes("User denied")) {
+      throw new Error("Transaction was cancelled in MetaMask.");
+    }
+    throw error;
   }
-
-  const contract = await getSignerContract();
-  const tx = await contract.buyREC(recId, { value: priceWei });
-  await tx.wait();
 }
