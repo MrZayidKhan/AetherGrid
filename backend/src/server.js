@@ -140,8 +140,11 @@ router.get("/recs", async (_req, res, next) => {
       .from("recs")
       .select("*")
       .order("token_id", { ascending: false });
-    if (error) throw error;
-    res.json(data);
+    if (error) {
+      console.error("Failed to fetch recs:", error);
+      return res.status(200).json([]);
+    }
+    res.json(data || []);
   } catch (error) {
     next(error);
   }
@@ -150,13 +153,37 @@ router.get("/recs", async (_req, res, next) => {
 router.get("/listings", async (_req, res, next) => {
   try {
     const supabase = getSupabase();
-    const { data, error } = await supabase
+    const { data: listings, error: listingsError } = await supabase
       .from("listings")
-      .select("*, recs(*)")
+      .select("*")
       .eq("active", true)
       .order("token_id", { ascending: false });
-    if (error) throw error;
-    res.json(data);
+
+    if (listingsError) {
+      console.error("Failed to fetch listings:", listingsError);
+      return res.status(200).json([]);
+    }
+
+    const tokenIds = (listings || []).map((listing) => Number(listing.token_id)).filter((id) => Number.isFinite(id));
+    if (!tokenIds.length) {
+      return res.json([]);
+    }
+
+    const { data: recs, error: recsError } = await supabase
+      .from("recs")
+      .select("*")
+      .in("token_id", tokenIds);
+
+    if (recsError) {
+      console.error("Failed to hydrate listings with recs:", recsError);
+      return res.json((listings || []).map((listing) => ({ ...listing, recs: null })));
+    }
+
+    const recByTokenId = new Map((recs || []).map((rec) => [Number(rec.token_id), rec]));
+    res.json((listings || []).map((listing) => ({
+      ...listing,
+      recs: recByTokenId.get(Number(listing.token_id)) || null
+    })));
   } catch (error) {
     next(error);
   }
