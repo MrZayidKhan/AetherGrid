@@ -30,6 +30,22 @@ import { getConfiguredChain, isAdminAddress, shortChainLabel } from "./lib/contr
 import { useWallet } from "./hooks/useWallet";
 import "./styles.css";
 
+const LOCATION_OPTIONS = [
+  "Rajasthan",
+  "Tamil Nadu",
+  "Maharashtra",
+  "Gujarat",
+  "Karnataka"
+];
+
+const PLANT_OPTIONS = [
+  "Solar Ridge",
+  "Wind Coast",
+  "Hydro Vale",
+  "BioLoop Park",
+  "GeoPulse One"
+];
+
 const SOURCE_LABELS = {
   solar: "Solar",
   wind: "Wind",
@@ -52,6 +68,13 @@ function formatDate(value) {
 function formatEth(value) {
   const amount = Number(value || 0);
   return Number.isFinite(amount) ? amount.toFixed(4) : "0.0000";
+}
+
+function getCurrentDateTimeLocal() {
+  const now = new Date();
+  const offset = now.getTimezoneOffset();
+  const local = new Date(now.getTime() - offset * 60_000);
+  return local.toISOString().slice(0, 16);
 }
 
 function statusTone(status) {
@@ -334,14 +357,18 @@ function RecCard({ rec, listDraft, onListDraftChange, onList, onRetire, busy, re
 }
 
 function DashboardPage({ address, sessionKey }) {
-  const { stats, credits, loading, error, refresh } = useUserPortfolio(address, sessionKey);
+  const { stats, credits, groupedCredits, loading, error, refresh } = useUserPortfolio(address, sessionKey);
   const [priceDrafts, setPriceDrafts] = useState({});
   const [action, setAction] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [retireTarget, setRetireTarget] = useState(null);
 
-  const activeCredits = credits.filter((rec) => rec.currentStatus !== "retired");
-  const retiredCredits = credits.filter((rec) => rec.currentStatus === "retired");
+  const activeCredits = groupedCredits.active.length || groupedCredits.listed.length
+    ? [...groupedCredits.active, ...groupedCredits.listed]
+    : credits.filter((rec) => rec.currentStatus !== "retired");
+  const retiredCredits = groupedCredits.retired.length
+    ? groupedCredits.retired
+    : credits.filter((rec) => rec.currentStatus === "retired");
 
   async function handleList(rec) {
     const price = priceDrafts[rec.id];
@@ -460,11 +487,11 @@ function MintPage({ address, sessionKey }) {
   const { refresh } = useUserPortfolio(address, sessionKey);
   const [form, setForm] = useState({
     energyAmountMWh: "",
-    generationTimestamp: "",
-    location: "",
+    generationTimestamp: getCurrentDateTimeLocal(),
+    location: LOCATION_OPTIONS[0],
     sourceType: "solar",
     meterId: "",
-    plantName: ""
+    plantName: PLANT_OPTIONS[0]
   });
   const [errors, setErrors] = useState({});
   const [action, setAction] = useState("");
@@ -513,11 +540,11 @@ function MintPage({ address, sessionKey }) {
       await refresh();
       setForm({
         energyAmountMWh: "",
-        generationTimestamp: "",
-        location: "",
+        generationTimestamp: getCurrentDateTimeLocal(),
+        location: LOCATION_OPTIONS[0],
         sourceType: "solar",
         meterId: "",
-        plantName: ""
+        plantName: PLANT_OPTIONS[0]
       });
       setErrors({});
       setAction(metadataResult.stored
@@ -534,10 +561,10 @@ function MintPage({ address, sessionKey }) {
     <div className="mx-auto max-w-4xl px-4 py-10">
       <div className="mb-8">
         <h1 className="text-4xl font-extrabold text-white">Mint</h1>
-        <p className="mt-3 max-w-2xl text-slate-400">Create a REC with structured metadata. Required fields stay minimal, optional fields help with traceability, and all quantities remain in MWh.</p>
+        <p className="mt-3 max-w-2xl text-slate-400">Create a REC with clean structured metadata and fast demo-friendly defaults. All quantities remain in MWh.</p>
       </div>
 
-      <Panel title="Producer mint form" subtitle="Required: energy amount, timestamp, location, source type. Optional: meter ID and plant name.">
+      <Panel title="Producer mint form" subtitle="Energy amount, timestamp, location, source type, meter ID, and plant name.">
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <label className="text-sm font-semibold text-slate-300">Energy amount (MWh)</label>
@@ -551,7 +578,9 @@ function MintPage({ address, sessionKey }) {
           </div>
           <div>
             <label className="text-sm font-semibold text-slate-300">Location</label>
-            <input className="input mt-2" value={form.location} onChange={(event) => setForm((prev) => ({ ...prev, location: event.target.value }))} placeholder="Rajasthan, India" />
+            <select className="input mt-2" value={form.location} onChange={(event) => setForm((prev) => ({ ...prev, location: event.target.value }))}>
+              {LOCATION_OPTIONS.map((location) => <option key={location} value={location}>{location}</option>)}
+            </select>
             {errors.location && <p className="mt-2 text-sm text-rose-300">{errors.location}</p>}
           </div>
           <div>
@@ -562,12 +591,14 @@ function MintPage({ address, sessionKey }) {
             {errors.sourceType && <p className="mt-2 text-sm text-rose-300">{errors.sourceType}</p>}
           </div>
           <div>
-            <label className="text-sm font-semibold text-slate-300">Meter ID (optional)</label>
+            <label className="text-sm font-semibold text-slate-300">Meter ID</label>
             <input className="input mt-2" value={form.meterId} onChange={(event) => setForm((prev) => ({ ...prev, meterId: event.target.value }))} placeholder="MTR-204-A" />
           </div>
           <div>
-            <label className="text-sm font-semibold text-slate-300">Plant name (optional)</label>
-            <input className="input mt-2" value={form.plantName} onChange={(event) => setForm((prev) => ({ ...prev, plantName: event.target.value }))} placeholder="Solar Ridge 7" />
+            <label className="text-sm font-semibold text-slate-300">Plant name</label>
+            <select className="input mt-2" value={form.plantName} onChange={(event) => setForm((prev) => ({ ...prev, plantName: event.target.value }))}>
+              {PLANT_OPTIONS.map((plantName) => <option key={plantName} value={plantName}>{plantName}</option>)}
+            </select>
           </div>
         </div>
 

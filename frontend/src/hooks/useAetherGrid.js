@@ -123,7 +123,12 @@ export function useUserPortfolio(address, sessionKey = 0) {
       revenueEarnedEth: "0",
       revenueSpentEth: "0"
     },
-    credits: []
+    credits: [],
+    groupedCredits: {
+      active: [],
+      listed: [],
+      retired: []
+    }
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -144,7 +149,12 @@ export function useUserPortfolio(address, sessionKey = 0) {
           return {
             wallet: data.wallet,
             stats: data.stats,
-            credits: sortByNewest((data.credits || []).map(normalizeRec))
+            credits: sortByNewest((data.credits || []).map(normalizeRec)),
+            groupedCredits: {
+              active: sortByNewest((data.groupedCredits?.active || []).map(normalizeRec)),
+              listed: sortByNewest((data.groupedCredits?.listed || []).map(normalizeRec)),
+              retired: sortByNewest((data.groupedCredits?.retired || []).map(normalizeRec))
+            }
           };
         },
         async () => {
@@ -160,7 +170,12 @@ export function useUserPortfolio(address, sessionKey = 0) {
               revenueEarnedEth: "0",
               revenueSpentEth: "0"
             },
-            credits
+            credits,
+            groupedCredits: {
+              active: credits.filter((rec) => rec.currentStatus === "active"),
+              listed: credits.filter((rec) => rec.currentStatus === "listed"),
+              retired: credits.filter((rec) => rec.currentStatus === "retired")
+            }
           };
         }
       );

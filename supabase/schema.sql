@@ -115,6 +115,12 @@ alter table listings enable row level security;
 alter table submissions enable row level security;
 alter table retirements enable row level security;
 
+drop policy if exists "Public read users" on users;
+drop policy if exists "Public read recs" on recs;
+drop policy if exists "Public read listings" on listings;
+drop policy if exists "Public read submissions" on submissions;
+drop policy if exists "Public read retirements" on retirements;
+
 create policy "Public read users" on users for select using (true);
 create policy "Public read recs" on recs for select using (true);
 create policy "Public read listings" on listings for select using (true);

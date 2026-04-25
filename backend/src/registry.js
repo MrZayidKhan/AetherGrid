@@ -329,8 +329,14 @@ export async function getRegistrySnapshot() {
       totalRecsMinted: mintLogs.length,
       totalEnergyGeneratedMWh: mintLogs.reduce((sum, log) => sum + numeric(log.args.energy), 0),
       activeListings: recs.filter((rec) => rec.currentStatus === "listed").length,
+      totalListedRecs: recs.filter((rec) => rec.currentStatus === "listed").length,
+      totalListedMWh: recs
+        .filter((rec) => rec.currentStatus === "listed")
+        .reduce((sum, rec) => sum + rec.availableQuantityMWh, 0),
       soldCreditsMWh,
+      totalTradedMWh: soldCreditsMWh,
       retiredCreditsMWh,
+      totalRetiredMWh: retiredCreditsMWh,
       revenueEth: eth(revenueWei)
     }
   };
@@ -339,6 +345,9 @@ export async function getRegistrySnapshot() {
 export function buildWalletPortfolio(snapshot, walletAddress) {
   const wallet = normalizeAddress(walletAddress);
   const ownedCredits = snapshot.recs.filter((rec) => rec.owner === wallet && rec.currentStatus !== "sold");
+  const activeCredits = ownedCredits.filter((rec) => rec.currentStatus === "active");
+  const listedCredits = ownedCredits.filter((rec) => rec.currentStatus === "listed");
+  const retiredCredits = ownedCredits.filter((rec) => rec.currentStatus === "retired");
   const mintedCredits = snapshot.recs.filter((rec) => rec.mintedBy === wallet);
   const sales = snapshot.sales || [];
 
@@ -366,7 +375,12 @@ export function buildWalletPortfolio(snapshot, walletAddress) {
       revenueEarnedEth: eth(revenueEarnedWei),
       revenueSpentEth: eth(revenueSpentWei)
     },
-    credits: ownedCredits
+    credits: ownedCredits,
+    groupedCredits: {
+      active: activeCredits,
+      listed: listedCredits,
+      retired: retiredCredits
+    }
   };
 }
 

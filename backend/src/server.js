@@ -6,13 +6,14 @@ import { config, hasContractConfig, hasSupabaseConfig } from "./config.js";
 import { buildWalletPortfolio, getRegistrySnapshot, retireRec, saveRecMetadata, validateMintPayload } from "./registry.js";
 
 const app = express();
+const router = express.Router();
 
 app.use(helmet());
 app.use(cors({ origin: config.corsOrigins.length ? config.corsOrigins : true, credentials: true }));
 app.use(express.json({ limit: "1mb" }));
 app.use(morgan("dev"));
 
-app.get("/health", (_req, res) => {
+router.get("/health", (_req, res) => {
   res.json({
     ok: true,
     service: "aethergrid-backend",
@@ -24,7 +25,7 @@ app.get("/health", (_req, res) => {
   });
 });
 
-app.get("/config", (_req, res) => {
+router.get("/config", (_req, res) => {
   res.json({
     network: config.networkName,
     contractAddress: config.contractAddress || null,
@@ -32,7 +33,7 @@ app.get("/config", (_req, res) => {
   });
 });
 
-app.get("/analytics", async (_req, res) => {
+router.get("/analytics", async (_req, res) => {
   try {
     const snapshot = await getRegistrySnapshot();
     res.json({
@@ -50,7 +51,7 @@ app.get("/analytics", async (_req, res) => {
   }
 });
 
-app.get("/recs", async (req, res) => {
+router.get("/recs", async (req, res) => {
   try {
     const snapshot = await getRegistrySnapshot();
     const owner = String(req.query.owner || "").toLowerCase();
@@ -70,7 +71,7 @@ app.get("/recs", async (req, res) => {
   }
 });
 
-app.get("/wallets/:wallet/portfolio", async (req, res) => {
+router.get("/wallets/:wallet/portfolio", async (req, res) => {
   try {
     const snapshot = await getRegistrySnapshot();
     const portfolio = buildWalletPortfolio(snapshot, req.params.wallet);
@@ -80,7 +81,7 @@ app.get("/wallets/:wallet/portfolio", async (req, res) => {
   }
 });
 
-app.get("/listings", async (_req, res) => {
+router.get("/listings", async (_req, res) => {
   try {
     const snapshot = await getRegistrySnapshot();
     res.json({ ok: true, enabled: snapshot.enabled, listings: snapshot.listings });
@@ -89,7 +90,7 @@ app.get("/listings", async (_req, res) => {
   }
 });
 
-app.post("/recs/validate-mint", async (req, res) => {
+router.post("/recs/validate-mint", async (req, res) => {
   try {
     const result = await validateMintPayload(req.body || {});
     res.json({ ok: true, ...result });
@@ -98,7 +99,7 @@ app.post("/recs/validate-mint", async (req, res) => {
   }
 });
 
-app.post("/recs/:tokenId/metadata", async (req, res) => {
+router.post("/recs/:tokenId/metadata", async (req, res) => {
   try {
     const result = await saveRecMetadata(req.params.tokenId, req.body || {});
     res.json({ ok: true, ...result });
@@ -107,7 +108,7 @@ app.post("/recs/:tokenId/metadata", async (req, res) => {
   }
 });
 
-app.post("/recs/:tokenId/retire", async (req, res) => {
+router.post("/recs/:tokenId/retire", async (req, res) => {
   try {
     const result = await retireRec(req.params.tokenId, req.body || {});
     res.json({ ok: true, ...result });
@@ -115,6 +116,9 @@ app.post("/recs/:tokenId/retire", async (req, res) => {
     res.status(400).json({ ok: false, error: error.message });
   }
 });
+
+app.use(router);
+app.use("/api", router);
 
 app.use((_req, res) => {
   res.status(404).json({ ok: false, error: "Not found" });
