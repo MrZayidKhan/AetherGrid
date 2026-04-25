@@ -169,7 +169,7 @@ function Panel({ title, subtitle, action, children }) {
   return (
     <motion.section
       className="glass surface-transition rounded-2xl p-6"
-      whileHover={reduceMotion ? undefined : { y: -2 }}
+      // Avoid moving the whole panel on hover; it can cause hitbox jitter on nested buttons.
       transition={springSoft}
     >
       <div className="mb-5 flex items-start justify-between gap-4">
@@ -209,7 +209,7 @@ function MetricCard({ label, value, detail }) {
   return (
     <motion.div
       className="glass interactive-card surface-transition rounded-xl p-5"
-      whileHover={reduceMotion ? undefined : { y: -3, rotateX: 2, rotateY: -2 }}
+      // Keep hover purely visual to prevent pointer hitbox jitter.
       transition={springSoft}
       style={{ transformStyle: "preserve-3d" }}
     >
@@ -484,7 +484,7 @@ function RecCard({ rec, listDraft, onListDraftChange, onList, onRetire, busy, re
   return (
     <motion.article
       className="interactive-card surface-transition rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-glass"
-      whileHover={reduceMotion ? undefined : { y: -3, rotateX: 1.5, rotateY: -1.5 }}
+      // Prevent hover movement from interfering with nested button clicks.
       transition={springSoft}
       style={{ transformStyle: "preserve-3d" }}
     >
@@ -896,7 +896,7 @@ function MarketplacePage({ address, sessionKey }) {
               <motion.article
                 key={rec.id}
                 className="interactive-card surface-transition rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-glass"
-                whileHover={reduceMotion ? undefined : { y: -3, rotateX: 1.5, rotateY: -1.5 }}
+                // Prevent hover movement from interfering with nested input/button clicks.
                 transition={springSoft}
                 style={{ transformStyle: "preserve-3d" }}
               >
