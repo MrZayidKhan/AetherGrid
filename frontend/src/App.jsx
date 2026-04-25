@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
+  ChevronDown,
   Gauge,
   LoaderCircle,
   Leaf,
@@ -82,6 +83,34 @@ function statusTone(status) {
   if (status === "listed") return "accent";
   if (status === "sold") return "muted";
   return "success";
+}
+
+function sourceLabel(sourceType) {
+  return SOURCE_LABELS[sourceType] || sourceType || "Unknown";
+}
+
+function matchesStatus(rec, statusFilter) {
+  return statusFilter === "all" ? true : rec.currentStatus === statusFilter;
+}
+
+function matchesSource(rec, sourceFilter) {
+  return sourceFilter === "all" ? true : rec.sourceType === sourceFilter;
+}
+
+function sortBySource(records, direction = "asc") {
+  const factor = direction === "desc" ? -1 : 1;
+  return [...records].sort((left, right) => {
+    const sourceCompare = sourceLabel(left.sourceType).localeCompare(sourceLabel(right.sourceType));
+    if (sourceCompare !== 0) return sourceCompare * factor;
+    return (right.id - left.id);
+  });
+}
+
+function applyRecControls(records, { statusFilter, sourceFilter, sourceSort }) {
+  return sortBySource(
+    (records || []).filter((rec) => matchesStatus(rec, statusFilter) && matchesSource(rec, sourceFilter)),
+    sourceSort
+  );
 }
 
 function Badge({ children, tone = "default" }) {
@@ -252,6 +281,28 @@ function Timeline({ items }) {
   );
 }
 
+function RecControls({ statusFilter, onStatusChange, sourceFilter, onSourceChange, sourceSort, onSourceSortChange }) {
+  return (
+    <div className="mb-4 grid gap-3 md:grid-cols-3">
+      <select className="input" value={statusFilter} onChange={(event) => onStatusChange(event.target.value)}>
+        <option value="all">All statuses</option>
+        <option value="active">Active</option>
+        <option value="listed">Listed</option>
+        <option value="retired">Retired</option>
+        <option value="sold">Sold</option>
+      </select>
+      <select className="input" value={sourceFilter} onChange={(event) => onSourceChange(event.target.value)}>
+        <option value="all">All energy types</option>
+        {Object.entries(SOURCE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+      </select>
+      <select className="input" value={sourceSort} onChange={(event) => onSourceSortChange(event.target.value)}>
+        <option value="asc">Energy type A-Z</option>
+        <option value="desc">Energy type Z-A</option>
+      </select>
+    </div>
+  );
+}
+
 function RetirementModal({ rec, open, busy, onClose, onConfirm }) {
   const [purpose, setPurpose] = useState("");
 
@@ -291,6 +342,7 @@ function RetirementModal({ rec, open, busy, onClose, onConfirm }) {
 
 function RecCard({ rec, listDraft, onListDraftChange, onList, onRetire, busy, readOnly = false }) {
   const totalValue = Number(listDraft || 0) > 0 ? (Number(listDraft) * rec.availableQuantityMWh).toFixed(4) : "0.0000";
+  const [timelineOpen, setTimelineOpen] = useState(false);
 
   return (
     <article className="rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-glass">
@@ -349,8 +401,11 @@ function RecCard({ rec, listDraft, onListDraftChange, onList, onRetire, busy, re
       )}
 
       <div className="mt-6">
-        <p className="mb-3 text-sm font-semibold text-slate-200">Timeline</p>
-        <Timeline items={rec.timeline} />
+        <button className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-left" onClick={() => setTimelineOpen((value) => !value)}>
+          <span className="text-sm font-semibold text-slate-200">Timeline</span>
+          <ChevronDown className={`transition ${timelineOpen ? "rotate-180" : ""}`} size={16} />
+        </button>
+        {timelineOpen && <div className="mt-3"><Timeline items={rec.timeline} /></div>}
       </div>
     </article>
   );
@@ -362,6 +417,9 @@ function DashboardPage({ address, sessionKey }) {
   const [action, setAction] = useState("");
   const [busyId, setBusyId] = useState(null);
   const [retireTarget, setRetireTarget] = useState(null);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState("all");
+  const [sourceSort, setSourceSort] = useState("asc");
 
   const activeCredits = groupedCredits.active.length || groupedCredits.listed.length
     ? [...groupedCredits.active, ...groupedCredits.listed]
@@ -369,6 +427,8 @@ function DashboardPage({ address, sessionKey }) {
   const retiredCredits = groupedCredits.retired.length
     ? groupedCredits.retired
     : credits.filter((rec) => rec.currentStatus === "retired");
+  const visibleOwnedCredits = applyRecControls(activeCredits, { statusFilter, sourceFilter, sourceSort });
+  const visibleRetiredCredits = applyRecControls(retiredCredits, { statusFilter, sourceFilter, sourceSort });
 
   async function handleList(rec) {
     const price = priceDrafts[rec.id];
@@ -435,10 +495,18 @@ function DashboardPage({ address, sessionKey }) {
 
       <div className="mt-6">
         <Panel title="Owned credits" subtitle="Active and listed credits stay here until they are retired." action={<button className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</button>}>
+          <RecControls
+            statusFilter={statusFilter}
+            onStatusChange={setStatusFilter}
+            sourceFilter={sourceFilter}
+            onSourceChange={setSourceFilter}
+            sourceSort={sourceSort}
+            onSourceSortChange={setSourceSort}
+          />
           <ErrorBanner message={error || action} />
-          {!activeCredits.length && !loading && <p className="mt-4 text-slate-400">No active or listed credits owned yet.</p>}
+          {!visibleOwnedCredits.length && !loading && <p className="mt-4 text-slate-400">No owned credits match the current filters.</p>}
           <div className="mt-4 grid gap-4 xl:grid-cols-2">
-            {activeCredits.map((rec) => (
+            {visibleOwnedCredits.map((rec) => (
               <RecCard
                 key={rec.id}
                 rec={rec}
@@ -455,9 +523,9 @@ function DashboardPage({ address, sessionKey }) {
 
       <div className="mt-6">
         <Panel title="Retired credits" subtitle="Retired RECs are separated from active inventory and cannot be relisted through the app.">
-          {!retiredCredits.length && <p className="text-slate-400">No retired credits yet.</p>}
+          {!visibleRetiredCredits.length && <p className="text-slate-400">No retired credits match the current filters.</p>}
           <div className="mt-4 grid gap-4 xl:grid-cols-2">
-            {retiredCredits.map((rec) => (
+            {visibleRetiredCredits.map((rec) => (
               <RecCard
                 key={rec.id}
                 rec={rec}
@@ -710,6 +778,28 @@ function MarketplacePage({ address, sessionKey }) {
 
 function AdminPage({ sessionKey }) {
   const { stats, recs, loading, error, refresh } = useAdminAnalytics(true, sessionKey);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [sourceFilter, setSourceFilter] = useState("all");
+  const [sourceSort, setSourceSort] = useState("asc");
+  const [openWallets, setOpenWallets] = useState({});
+
+  const filteredRecs = applyRecControls(recs, { statusFilter, sourceFilter, sourceSort });
+  const groupedWallets = filteredRecs.reduce((accumulator, rec) => {
+    const key = rec.owner;
+    if (!accumulator[key]) accumulator[key] = [];
+    accumulator[key].push(rec);
+    return accumulator;
+  }, {});
+  const walletEntries = Object.entries(groupedWallets)
+    .map(([wallet, walletRecs]) => ({
+      wallet,
+      recs: walletRecs,
+      totalQuantityMWh: walletRecs.reduce((sum, rec) => sum + rec.availableQuantityMWh, 0),
+      retiredCount: walletRecs.filter((rec) => rec.currentStatus === "retired").length,
+      listedCount: walletRecs.filter((rec) => rec.currentStatus === "listed").length,
+      activeCount: walletRecs.filter((rec) => rec.currentStatus === "active").length
+    }))
+    .sort((left, right) => right.totalQuantityMWh - left.totalQuantityMWh || right.recs.length - left.recs.length);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
@@ -731,21 +821,75 @@ function AdminPage({ sessionKey }) {
       </div>
 
       <div className="mt-6">
-        <Panel title="REC registry" subtitle="Current REC records across the full lifecycle." action={<button className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</button>}>
+        <Panel title="Wallet registry" subtitle="Grouped by wallet so the admin can scan producers/owners first, then expand only the relevant REC sets." action={<button className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</button>}>
+          <RecControls
+            statusFilter={statusFilter}
+            onStatusChange={setStatusFilter}
+            sourceFilter={sourceFilter}
+            onSourceChange={setSourceFilter}
+            sourceSort={sourceSort}
+            onSourceSortChange={setSourceSort}
+          />
           <ErrorBanner message={error} />
-          <div className="mt-4 grid gap-4 xl:grid-cols-2">
-            {recs.map((rec) => (
-              <RecCard
-                key={rec.id}
-                rec={rec}
-                listDraft=""
-                onListDraftChange={() => {}}
-                onList={() => {}}
-                onRetire={() => {}}
-                busy={false}
-                readOnly
-              />
-            ))}
+          {!walletEntries.length && !loading && <p className="text-slate-400">No wallets match the current filters.</p>}
+          <div className="mt-4 space-y-4">
+            {walletEntries.map((entry) => {
+              const isOpen = Boolean(openWallets[entry.wallet]);
+              return (
+                <div key={entry.wallet} className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+                  <button
+                    className="flex w-full items-start justify-between gap-4 text-left"
+                    onClick={() => setOpenWallets((prev) => ({ ...prev, [entry.wallet]: !prev[entry.wallet] }))}
+                  >
+                    <div>
+                      <p className="font-extrabold text-white">{shortAddress(entry.wallet)}</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Badge>{entry.recs.length} RECs</Badge>
+                        <Badge tone="success">{entry.activeCount} active</Badge>
+                        <Badge tone="accent">{entry.listedCount} listed</Badge>
+                        <Badge tone="danger">{entry.retiredCount} retired</Badge>
+                        <Badge tone="muted">{entry.totalQuantityMWh} MWh visible</Badge>
+                      </div>
+                    </div>
+                    <ChevronDown className={`transition ${isOpen ? "rotate-180" : ""}`} size={18} />
+                  </button>
+                  {isOpen && (
+                    <div className="mt-4 space-y-3">
+                      {entry.recs.map((rec) => (
+                        <div key={rec.id} className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+                          <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                            <div>
+                              <p className="font-semibold text-white">REC #{rec.id}</p>
+                              <p className="mt-1 text-sm text-slate-400">
+                                {sourceLabel(rec.sourceType)} · {rec.plantName} · {rec.location}
+                              </p>
+                              <p className="mt-1 text-sm text-slate-400">
+                                {rec.availableQuantityMWh} / {rec.totalQuantityMWh} MWh · Minted by {shortAddress(rec.mintedBy)}
+                              </p>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              <Badge tone={statusTone(rec.currentStatus)}>{rec.currentStatus}</Badge>
+                              <Badge tone="muted">{rec.pricePerUnitEth} ETH/MWh</Badge>
+                            </div>
+                          </div>
+                          <div className="mt-3">
+                            <RecCard
+                              rec={rec}
+                              listDraft=""
+                              onListDraftChange={() => {}}
+                              onList={() => {}}
+                              onRetire={() => {}}
+                              busy={false}
+                              readOnly
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
           </div>
         </Panel>
       </div>
