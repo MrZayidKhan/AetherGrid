@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
@@ -54,6 +55,20 @@ const SOURCE_LABELS = {
   biomass: "Biomass",
   renewable: "Renewable",
   geothermal: "Geothermal"
+};
+
+const springSoft = {
+  type: "spring",
+  stiffness: 220,
+  damping: 24,
+  mass: 0.9
+};
+
+const springSnappy = {
+  type: "spring",
+  stiffness: 340,
+  damping: 24,
+  mass: 0.75
 };
 
 function shortAddress(address) {
@@ -124,9 +139,31 @@ function Badge({ children, tone = "default" }) {
   return <span className={`status-pill ${tones[tone]}`}>{children}</span>;
 }
 
-function Panel({ title, subtitle, action, children }) {
+function MotionButton({ className = "", children, disabled, ...props }) {
+  const reduceMotion = useReducedMotion();
+
   return (
-    <section className="glass rounded-2xl p-6">
+    <motion.button
+      className={className}
+      disabled={disabled}
+      whileHover={reduceMotion || disabled ? undefined : { scale: 1.03, y: -1.5 }}
+      whileTap={reduceMotion || disabled ? undefined : { scale: 0.97 }}
+      transition={springSnappy}
+      {...props}
+    >
+      {children}
+    </motion.button>
+  );
+}
+
+function Panel({ title, subtitle, action, children }) {
+  const reduceMotion = useReducedMotion();
+  return (
+    <motion.section
+      className="glass surface-transition rounded-2xl p-6"
+      whileHover={reduceMotion ? undefined : { y: -2 }}
+      transition={springSoft}
+    >
       <div className="mb-5 flex items-start justify-between gap-4">
         <div>
           <h2 className="text-xl font-extrabold text-white">{title}</h2>
@@ -135,17 +172,43 @@ function Panel({ title, subtitle, action, children }) {
         {action}
       </div>
       {children}
-    </section>
+    </motion.section>
+  );
+}
+
+function AnimatedValue({ value, className = "" }) {
+  const animationKey = typeof value === "string" ? value : JSON.stringify(value);
+  const reduceMotion = useReducedMotion();
+
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      <motion.div
+        key={animationKey}
+        className={`value-update ${className}`}
+        initial={reduceMotion ? false : { opacity: 0.45, y: 6, filter: "blur(4px)" }}
+        animate={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0, filter: "blur(0px)" }}
+        exit={reduceMotion ? undefined : { opacity: 0.45, y: -4, filter: "blur(4px)" }}
+        transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+      >
+        {value}
+      </motion.div>
+    </AnimatePresence>
   );
 }
 
 function MetricCard({ label, value, detail }) {
+  const reduceMotion = useReducedMotion();
   return (
-    <div className="glass rounded-xl p-5">
+    <motion.div
+      className="glass interactive-card surface-transition rounded-xl p-5"
+      whileHover={reduceMotion ? undefined : { y: -3, rotateX: 2, rotateY: -2 }}
+      transition={springSoft}
+      style={{ transformStyle: "preserve-3d" }}
+    >
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">{label}</p>
-      <div className="mt-3 text-3xl font-extrabold text-white">{value}</div>
+      <AnimatedValue value={value} className="mt-3 text-3xl font-extrabold text-white" />
       {detail && <p className="mt-2 text-sm text-slate-400">{detail}</p>}
-    </div>
+    </motion.div>
   );
 }
 
@@ -168,7 +231,7 @@ function ContractWarning({ error, onRetry }) {
             <p className="mt-1 text-rose-200">{error}</p>
             <p className="mt-2 text-rose-200">Redeploy the latest contract, then update `VITE_CONTRACT_ADDRESS` to the new deployed address.</p>
           </div>
-          <button className="button-ghost" onClick={onRetry}>Retry Check</button>
+          <MotionButton className="button-ghost" onClick={onRetry}>Retry Check</MotionButton>
         </div>
       </div>
     </div>
@@ -176,6 +239,7 @@ function ContractWarning({ error, onRetry }) {
 }
 
 function Shell({ address, isAdmin, onConnect, children }) {
+  const reduceMotion = useReducedMotion();
   const nav = isAdmin
     ? [["Admin", "/admin", Shield]]
     : [
@@ -189,6 +253,16 @@ function Shell({ address, isAdmin, onConnect, children }) {
       <div className="fixed inset-0 -z-10 overflow-hidden">
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_12%_18%,rgba(34,211,238,0.22),transparent_20%),radial-gradient(circle_at_84%_16%,rgba(99,102,241,0.22),transparent_24%),radial-gradient(circle_at_80%_80%,rgba(217,70,239,0.16),transparent_20%),linear-gradient(180deg,#030712_0%,#07111f_45%,#08131f_100%)]" />
         <div className="absolute inset-0 bg-[linear-gradient(rgba(255,255,255,0.04)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,0.04)_1px,transparent_1px)] bg-[size:48px_48px] opacity-40" />
+        <motion.div
+          className="pointer-events-none absolute -left-20 top-16 h-64 w-64 rounded-full bg-cyan-300/10 blur-3xl"
+          animate={reduceMotion ? undefined : { x: [0, 36, -12, 0], y: [0, 24, -18, 0], scale: [1, 1.08, 0.96, 1] }}
+          transition={{ duration: 18, repeat: Infinity, ease: "easeInOut" }}
+        />
+        <motion.div
+          className="pointer-events-none absolute right-0 top-1/3 h-72 w-72 rounded-full bg-indigo-300/10 blur-3xl"
+          animate={reduceMotion ? undefined : { x: [0, -30, 10, 0], y: [0, -20, 14, 0], scale: [1, 0.94, 1.06, 1] }}
+          transition={{ duration: 20, repeat: Infinity, ease: "easeInOut" }}
+        />
       </div>
       <header className="sticky top-0 z-40 border-b border-white/10 bg-slate-950/70 backdrop-blur-2xl">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4">
@@ -210,7 +284,7 @@ function Shell({ address, isAdmin, onConnect, children }) {
               </NavLink>
             ))}
           </nav>
-          <button className="button-primary min-w-[174px]" onClick={onConnect}><Wallet size={16} />{address ? shortAddress(address) : "Connect Wallet"}</button>
+          <MotionButton className="button-primary min-w-[174px]" onClick={onConnect}><Wallet size={16} />{address ? shortAddress(address) : "Connect Wallet"}</MotionButton>
         </div>
         <div className="mx-auto flex max-w-7xl gap-2 overflow-x-auto px-4 pb-4 md:hidden">
           {nav.map(([label, path, Icon]) => (
@@ -231,6 +305,7 @@ function Shell({ address, isAdmin, onConnect, children }) {
 
 function Landing({ connect, connecting, address, error, compatible, isAdmin }) {
   const navigate = useNavigate();
+  const reduceMotion = useReducedMotion();
 
   async function handleStart() {
     const next = await connect();
@@ -239,13 +314,18 @@ function Landing({ connect, connecting, address, error, compatible, isAdmin }) {
   }
 
   return (
-    <div className="mx-auto grid min-h-[calc(100vh-76px)] max-w-7xl items-center gap-8 px-4 py-12 lg:grid-cols-[1.1fr_0.9fr]">
+    <motion.div
+      className="page-enter mx-auto grid min-h-[calc(100vh-76px)] max-w-7xl items-center gap-8 px-4 py-12 lg:grid-cols-[1.1fr_0.9fr]"
+      initial={reduceMotion ? false : { opacity: 0, y: 14 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+    >
       <div>
         <Badge tone="accent">{shortChainLabel(getConfiguredChain().chainId)} REC exchange</Badge>
         <h1 className="mt-6 max-w-4xl text-5xl font-extrabold leading-tight tracking-tight text-white md:text-7xl">Trade renewable energy credits with lifecycle clarity.</h1>
         <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-300">AetherGrid keeps 1 REC = 1 MWh, supports partial marketplace buying, and now layers dashboard analytics, retirement tracking, and REC history on top of the existing mint-list-buy flow.</p>
         <div className="mt-8 flex flex-wrap gap-3">
-          <button className="button-primary" onClick={handleStart} disabled={connecting || !compatible}>{connecting ? <LoaderCircle className="animate-spin" size={16} /> : <Wallet size={16} />}Connect and continue</button>
+          <MotionButton className="button-primary" onClick={handleStart} disabled={connecting || !compatible}>{connecting ? <LoaderCircle className="animate-spin" size={16} /> : <Wallet size={16} />}Connect and continue</MotionButton>
           {!isAdmin && <Link to="/marketplace" className="button-ghost">Browse market<ArrowRight size={16} /></Link>}
         </div>
         {address && <p className="mt-4 text-sm text-cyan-300">Connected wallet: {shortAddress(address)}</p>}
@@ -257,7 +337,7 @@ function Landing({ connect, connecting, address, error, compatible, isAdmin }) {
         <MetricCard label="Retirement" value="Lifecycle-aware" detail="Credits can be manually retired and then stay excluded from marketplace reuse." />
         <MetricCard label="Transparency" value="Timeline view" detail="Each REC shows minter, timestamps, trade history, and current status." />
       </div>
-    </div>
+    </motion.div>
   );
 }
 
@@ -283,14 +363,35 @@ function Timeline({ items }) {
 
 function TimelineDropdown({ items, title = "Timeline" }) {
   const [open, setOpen] = useState(false);
+  const reduceMotion = useReducedMotion();
 
   return (
     <div>
-      <button className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-left" onClick={() => setOpen((value) => !value)}>
+      <motion.button
+        className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-left"
+        onClick={() => setOpen((value) => !value)}
+        whileHover={reduceMotion ? undefined : { scale: 1.01, y: -1 }}
+        whileTap={reduceMotion ? undefined : { scale: 0.985 }}
+        transition={springSnappy}
+      >
         <span className="text-sm font-semibold text-slate-200">{title}</span>
-        <ChevronDown className={`transition ${open ? "rotate-180" : ""}`} size={16} />
-      </button>
-      {open && <div className="mt-3"><Timeline items={items} /></div>}
+        <motion.span animate={{ rotate: open ? 180 : 0 }} transition={springSnappy}>
+          <ChevronDown className="transition" size={16} />
+        </motion.span>
+      </motion.button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div
+            className="mt-3 overflow-hidden"
+            initial={reduceMotion ? false : { height: 0, opacity: 0, y: -4 }}
+            animate={{ height: "auto", opacity: 1, y: 0 }}
+            exit={reduceMotion ? undefined : { height: 0, opacity: 0, y: -4 }}
+            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <Timeline items={items} />
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
@@ -319,6 +420,7 @@ function RecControls({ statusFilter, onStatusChange, sourceFilter, onSourceChang
 
 function RetirementModal({ rec, open, busy, onClose, onConfirm }) {
   const [purpose, setPurpose] = useState("");
+  const reduceMotion = useReducedMotion();
 
   useEffect(() => {
     if (!open) setPurpose("");
@@ -327,14 +429,26 @@ function RetirementModal({ rec, open, busy, onClose, onConfirm }) {
   if (!open || !rec) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-sm">
-      <div className="glass w-full max-w-lg rounded-2xl p-6">
+    <AnimatePresence>
+      <motion.div
+        className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-sm"
+        initial={reduceMotion ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={reduceMotion ? undefined : { opacity: 0 }}
+      >
+      <motion.div
+        className="glass w-full max-w-lg rounded-2xl p-6"
+        initial={reduceMotion ? false : { opacity: 0, y: 18, scale: 0.98 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={reduceMotion ? undefined : { opacity: 0, y: 10, scale: 0.98 }}
+        transition={springSoft}
+      >
         <div className="mb-4 flex items-center justify-between gap-4">
           <div>
             <h3 className="text-xl font-extrabold text-white">Retire REC #{rec.id}</h3>
             <p className="mt-2 text-sm text-slate-400">Retire this REC to offset {rec.availableQuantityMWh} MWh of energy consumption?</p>
           </div>
-          <button className="button-ghost px-3 py-2" onClick={onClose}><X size={16} /></button>
+          <MotionButton className="button-ghost px-3 py-2" onClick={onClose}><X size={16} /></MotionButton>
         </div>
         <label className="text-sm font-semibold text-slate-300">Purpose (optional)</label>
         <input
@@ -344,21 +458,28 @@ function RetirementModal({ rec, open, busy, onClose, onConfirm }) {
           onChange={(event) => setPurpose(event.target.value)}
         />
         <div className="mt-5 flex justify-end gap-3">
-          <button className="button-ghost" onClick={onClose} disabled={busy}>Cancel</button>
-          <button className="button-primary" onClick={() => onConfirm(purpose)} disabled={busy}>
+          <MotionButton className="button-ghost" onClick={onClose} disabled={busy}>Cancel</MotionButton>
+          <MotionButton className="button-primary" onClick={() => onConfirm(purpose)} disabled={busy}>
             {busy ? <LoaderCircle className="animate-spin" size={16} /> : "Confirm retirement"}
-          </button>
+          </MotionButton>
         </div>
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
+    </AnimatePresence>
   );
 }
 
 function RecCard({ rec, listDraft, onListDraftChange, onList, onRetire, busy, readOnly = false }) {
   const totalValue = Number(listDraft || 0) > 0 ? (Number(listDraft) * rec.availableQuantityMWh).toFixed(4) : "0.0000";
+  const reduceMotion = useReducedMotion();
 
   return (
-    <article className="rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-glass">
+    <motion.article
+      className="interactive-card surface-transition rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-glass"
+      whileHover={reduceMotion ? undefined : { y: -3, rotateX: 1.5, rotateY: -1.5 }}
+      transition={springSoft}
+      style={{ transformStyle: "preserve-3d" }}
+    >
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-extrabold text-white">REC #{rec.id}</p>
@@ -407,8 +528,8 @@ function RecCard({ rec, listDraft, onListDraftChange, onList, onRetire, busy, re
             Full lot value at this price: {totalValue} ETH
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <button className="button-primary w-full" onClick={onList} disabled={busy || rec.availableQuantityMWh <= 0}>List REC</button>
-            <button className="button-ghost w-full" onClick={onRetire} disabled={busy || rec.availableQuantityMWh <= 0}>Retire</button>
+            <MotionButton className="button-primary w-full" onClick={onList} disabled={busy || rec.availableQuantityMWh <= 0}>List REC</MotionButton>
+            <MotionButton className="button-ghost w-full" onClick={onRetire} disabled={busy || rec.availableQuantityMWh <= 0}>Retire</MotionButton>
           </div>
         </div>
       )}
@@ -416,12 +537,13 @@ function RecCard({ rec, listDraft, onListDraftChange, onList, onRetire, busy, re
       <div className="mt-6">
         <TimelineDropdown items={rec.timeline} />
       </div>
-    </article>
+    </motion.article>
   );
 }
 
 function DashboardPage({ address, sessionKey }) {
   const { stats, credits, groupedCredits, loading, error, refresh } = useUserPortfolio(address, sessionKey);
+  const reduceMotion = useReducedMotion();
   const [priceDrafts, setPriceDrafts] = useState({});
   const [action, setAction] = useState("");
   const [busyId, setBusyId] = useState(null);
@@ -476,7 +598,12 @@ function DashboardPage({ address, sessionKey }) {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10">
+    <motion.div
+      className="page-enter mx-auto max-w-7xl px-4 py-10"
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+    >
       <div className="mb-8 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-4xl font-extrabold text-white">Dashboard</h1>
@@ -503,7 +630,7 @@ function DashboardPage({ address, sessionKey }) {
       </div>
 
       <div className="mt-6">
-        <Panel title="Owned credits" subtitle="Active and listed credits stay here until they are retired." action={<button className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</button>}>
+        <Panel title="Owned credits" subtitle="Active and listed credits stay here until they are retired." action={<MotionButton className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</MotionButton>}>
           <RecControls
             statusFilter={statusFilter}
             onStatusChange={setStatusFilter}
@@ -556,12 +683,13 @@ function DashboardPage({ address, sessionKey }) {
         onClose={() => setRetireTarget(null)}
         onConfirm={handleRetire}
       />
-    </div>
+    </motion.div>
   );
 }
 
 function MintPage({ address, sessionKey }) {
   const { refresh } = useUserPortfolio(address, sessionKey);
+  const reduceMotion = useReducedMotion();
   const [form, setForm] = useState({
     energyAmountMWh: "",
     generationTimestamp: getCurrentDateTimeLocal(),
@@ -635,7 +763,12 @@ function MintPage({ address, sessionKey }) {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10">
+    <motion.div
+      className="page-enter mx-auto max-w-4xl px-4 py-10"
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+    >
       <div className="mb-8">
         <h1 className="text-4xl font-extrabold text-white">Mint</h1>
         <p className="mt-3 max-w-2xl text-slate-400">Create a REC with clean structured metadata and fast demo-friendly defaults. All quantities remain in MWh.</p>
@@ -679,17 +812,18 @@ function MintPage({ address, sessionKey }) {
           </div>
         </div>
 
-        <button className="button-primary mt-5 w-full" onClick={submit} disabled={busy}>
+        <MotionButton className="button-primary mt-5 w-full" onClick={submit} disabled={busy}>
           {busy ? <LoaderCircle className="animate-spin" size={16} /> : "Mint REC"}
-        </button>
+        </MotionButton>
         {action && <p className="mt-4 text-sm text-slate-300">{action}</p>}
       </Panel>
-    </div>
+    </motion.div>
   );
 }
 
 function MarketplacePage({ address, sessionKey }) {
   const { recs, loading, error, refresh } = useMarketplaceRECs(sessionKey);
+  const reduceMotion = useReducedMotion();
   const [amounts, setAmounts] = useState({});
   const [action, setAction] = useState("");
   const [busyId, setBusyId] = useState(null);
@@ -716,7 +850,12 @@ function MarketplacePage({ address, sessionKey }) {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10">
+    <motion.div
+      className="page-enter mx-auto max-w-7xl px-4 py-10"
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+    >
       <div className="mb-8 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-4xl font-extrabold text-white">Marketplace</h1>
@@ -725,7 +864,7 @@ function MarketplacePage({ address, sessionKey }) {
         <Badge tone="accent">Open market</Badge>
       </div>
 
-      <Panel title="Active listings" subtitle="Retired credits stay out of this feed. Partial purchases reduce remaining MWh until a listing reaches zero." action={<button className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</button>}>
+      <Panel title="Active listings" subtitle="Retired credits stay out of this feed. Partial purchases reduce remaining MWh until a listing reaches zero." action={<MotionButton className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</MotionButton>}>
         <ErrorBanner message={error || action} />
         {!recs.length && !loading && <p className="text-slate-400">No active listings found.</p>}
         <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -733,7 +872,13 @@ function MarketplacePage({ address, sessionKey }) {
             const quantity = Number(amounts[rec.id] || rec.availableQuantityMWh);
             const totalEstimate = quantity > 0 ? (Number(rec.pricePerUnitEth || 0) * quantity).toFixed(4) : "0.0000";
             return (
-              <article key={rec.id} className="rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-glass">
+              <motion.article
+                key={rec.id}
+                className="interactive-card surface-transition rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-glass"
+                whileHover={reduceMotion ? undefined : { y: -3, rotateX: 1.5, rotateY: -1.5 }}
+                transition={springSoft}
+                style={{ transformStyle: "preserve-3d" }}
+              >
                 <div className="flex items-center justify-between gap-3">
                   <p className="font-extrabold text-white">REC #{rec.id}</p>
                   <Badge tone="accent">{shortAddress(rec.owner)}</Badge>
@@ -762,30 +907,31 @@ function MarketplacePage({ address, sessionKey }) {
                   <div className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-slate-300">
                     Dynamic total price: {totalEstimate} ETH
                   </div>
-                  <button
+                  <MotionButton
                     className="button-primary w-full"
                     disabled={!address || address.toLowerCase() === rec.owner.toLowerCase() || busyId === rec.id}
                     onClick={() => handleBuy(rec)}
                   >
                     {busyId === rec.id ? <LoaderCircle className="animate-spin" size={16} /> : <ShoppingCart size={16} />}
                     Buy quantity
-                  </button>
+                  </MotionButton>
                 </div>
 
                 <div className="mt-6">
                   <TimelineDropdown items={rec.timeline} />
                 </div>
-              </article>
+              </motion.article>
             );
           })}
         </div>
       </Panel>
-    </div>
+    </motion.div>
   );
 }
 
 function AdminPage({ sessionKey }) {
   const { stats, recs, loading, error, refresh } = useAdminAnalytics(true, sessionKey);
+  const reduceMotion = useReducedMotion();
   const [statusFilter, setStatusFilter] = useState("all");
   const [sourceFilter, setSourceFilter] = useState("all");
   const [sourceSort, setSourceSort] = useState("asc");
@@ -810,7 +956,12 @@ function AdminPage({ sessionKey }) {
     .sort((left, right) => right.totalQuantityMWh - left.totalQuantityMWh || right.recs.length - left.recs.length);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10">
+    <motion.div
+      className="page-enter mx-auto max-w-7xl px-4 py-10"
+      initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+    >
       <div className="mb-8 flex items-center justify-between gap-4">
         <div>
           <h1 className="text-4xl font-extrabold text-white">Admin Dashboard</h1>
@@ -829,7 +980,7 @@ function AdminPage({ sessionKey }) {
       </div>
 
       <div className="mt-6">
-        <Panel title="Wallet registry" subtitle="Grouped by wallet so the admin can scan producers/owners first, then expand only the relevant REC sets." action={<button className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</button>}>
+        <Panel title="Wallet registry" subtitle="Grouped by wallet so the admin can scan producers/owners first, then expand only the relevant REC sets." action={<MotionButton className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</MotionButton>}>
           <RecControls
             statusFilter={statusFilter}
             onStatusChange={setStatusFilter}
@@ -845,9 +996,12 @@ function AdminPage({ sessionKey }) {
               const isOpen = Boolean(openWallets[entry.wallet]);
               return (
                 <div key={entry.wallet} className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-                  <button
+                  <motion.button
                     className="flex w-full items-start justify-between gap-4 text-left"
                     onClick={() => setOpenWallets((prev) => ({ ...prev, [entry.wallet]: !prev[entry.wallet] }))}
+                    whileHover={reduceMotion ? undefined : { scale: 1.005, y: -1 }}
+                    whileTap={reduceMotion ? undefined : { scale: 0.995 }}
+                    transition={springSnappy}
                   >
                     <div>
                       <p className="font-extrabold text-white">{shortAddress(entry.wallet)}</p>
@@ -859,8 +1013,10 @@ function AdminPage({ sessionKey }) {
                         <Badge tone="muted">{entry.totalQuantityMWh} MWh visible</Badge>
                       </div>
                     </div>
-                    <ChevronDown className={`transition ${isOpen ? "rotate-180" : ""}`} size={18} />
-                  </button>
+                    <motion.span animate={{ rotate: isOpen ? 180 : 0 }} transition={springSnappy}>
+                      <ChevronDown className="transition" size={18} />
+                    </motion.span>
+                  </motion.button>
                   {isOpen && (
                     <div className="mt-4 space-y-3">
                       {entry.recs.map((rec) => (
@@ -901,7 +1057,7 @@ function AdminPage({ sessionKey }) {
           </div>
         </Panel>
       </div>
-    </div>
+    </motion.div>
   );
 }
 

@@ -218,7 +218,12 @@ function buildPurchaseHistory(tokenId, soldEvents, fractionEvents) {
 
 function toRecDto(chainRec, extras) {
   const metadataRow = extras.recRowsById.get(chainRec.tokenId) || {};
-  const retirement = extras.retirementsById.get(chainRec.tokenId) || null;
+  const retirementRow = extras.retirementsById.get(chainRec.tokenId) || null;
+  // Supabase tables can retain rows across contract redeploys (token ids restart at 1).
+  // Only treat a REC as retired if the recorded retired wallet still matches the on-chain owner.
+  const retirement = retirementRow && normalizeAddress(retirementRow.wallet_address) === chainRec.owner
+    ? retirementRow
+    : null;
   return {
     tokenId: chainRec.tokenId,
     id: chainRec.tokenId,
