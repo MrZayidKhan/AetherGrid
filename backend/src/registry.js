@@ -509,6 +509,28 @@ export async function retireRec(tokenId, payload) {
   const energyRetiredMWh = rec.availableQuantityMWh;
   const carbonOffsetKg = energyRetiredMWh * CARBON_KG_PER_MWH;
 
+  // Ensure parent REC row exists before writing retirements (FK: retirements.token_id -> recs.token_id).
+  // Some setups may have an empty `recs` table (e.g. fresh DB / no event sync) even though chain data exists.
+  const { error: recSeedError } = await supabase
+    .from("recs")
+    .upsert({
+      token_id: numeric(tokenId),
+      owner: rec.owner,
+      minted_by: rec.mintedBy,
+      energy_amount: rec.energyAmountMWh,
+      total_quantity_mwh: rec.totalQuantityMWh,
+      available_quantity_mwh: rec.availableQuantityMWh,
+      source: rec.sourceType,
+      source_type: rec.sourceType,
+      location: rec.location,
+      timestamp: rec.generationTimestamp,
+      generation_timestamp: rec.generationTimestamp,
+      plant_name: rec.plantName,
+      meter_id: rec.meterId,
+      status: rec.currentStatus === "listed" ? "listed" : "active"
+    }, { onConflict: "token_id" });
+  if (recSeedError) throw recSeedError;
+
   const retirement = {
     token_id: numeric(tokenId),
     wallet_address: wallet,
