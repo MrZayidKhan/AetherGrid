@@ -112,6 +112,16 @@ select {
   transition: border-color 220ms ease, box-shadow 220ms ease, background-color 220ms ease, transform 220ms ease;
 }
 
+/* Native selects/options default to light UI on Windows unless explicitly styled. */
+select.input {
+  color-scheme: dark;
+}
+
+select.input option {
+  background-color: #0b1220;
+  color: #e2e8f0;
+}
+
 .input:hover {
   border-color: rgba(255, 255, 255, 0.16);
 }

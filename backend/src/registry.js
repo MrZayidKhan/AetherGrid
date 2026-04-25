@@ -12,6 +12,8 @@ function numeric(value) {
   return Number(value || 0);
 }
 
+const CARBON_KG_PER_MWH = 700;
+
 function isoFromSeconds(value) {
   return value ? new Date(Number(value) * 1000).toISOString() : null;
 }
@@ -247,7 +249,9 @@ function toRecDto(chainRec, extras) {
       retiredAt: retirement.retired_at,
       purpose: retirement.purpose || "",
       retiredBy: normalizeAddress(retirement.wallet_address),
-      quantityMWh: numeric(retirement.quantity_mwh)
+      quantityMWh: numeric(retirement.energy_retired ?? retirement.quantity_mwh),
+      energyRetiredMWh: numeric(retirement.energy_retired ?? retirement.quantity_mwh),
+      carbonOffsetKg: numeric(retirement.carbon_offset)
     } : null,
     purchaseHistory: buildPurchaseHistory(chainRec.tokenId, extras.soldEvents, extras.fractionEvents),
     timeline: extras.timelines.get(chainRec.tokenId) || []
@@ -322,7 +326,11 @@ export async function getRegistrySnapshot() {
   }));
 
   const soldCreditsMWh = fractionEvents.reduce((sum, event) => sum + event.quantityMWh, 0);
-  const retiredCreditsMWh = retirementRows.reduce((sum, row) => sum + numeric(row.quantity_mwh), 0);
+  const totalEnergyRetiredMWh = retirementRows.reduce(
+    (sum, row) => sum + numeric(row.energy_retired ?? row.quantity_mwh),
+    0
+  );
+  const totalCarbonOffsetKg = retirementRows.reduce((sum, row) => sum + numeric(row.carbon_offset), 0);
   const revenueWei = fractionEvents.reduce((sum, event) => sum + event.totalPriceWei, 0n);
 
   return {
@@ -340,8 +348,13 @@ export async function getRegistrySnapshot() {
         .reduce((sum, rec) => sum + rec.availableQuantityMWh, 0),
       soldCreditsMWh,
       totalTradedMWh: soldCreditsMWh,
-      retiredCreditsMWh,
-      totalRetiredMWh: retiredCreditsMWh,
+      retiredCreditsMWh: totalEnergyRetiredMWh,
+      totalRetiredMWh: totalEnergyRetiredMWh,
+      totalEnergyRetiredMWh,
+      totalCarbonOffsetKg,
+      // snake_case mirrors requested analytics shape without breaking existing clients
+      total_energy_retired: totalEnergyRetiredMWh,
+      total_carbon_offset: totalCarbonOffsetKg,
       revenueEth: eth(revenueWei)
     }
   };
@@ -362,6 +375,9 @@ export function buildWalletPortfolio(snapshot, walletAddress) {
   const retiredCreditsMWh = snapshot.recs
     .filter((rec) => rec.retirement?.retiredBy === wallet)
     .reduce((sum, rec) => sum + (rec.retirement?.quantityMWh || 0), 0);
+  const totalCarbonOffsetKg = snapshot.recs
+    .filter((rec) => rec.retirement?.retiredBy === wallet)
+    .reduce((sum, rec) => sum + (rec.retirement?.carbonOffsetKg || 0), 0);
   const revenueEarnedWei = sales
     .filter((sale) => sale.seller === wallet)
     .reduce((sum, sale) => sum + sale.totalPriceWei, 0n);
@@ -377,6 +393,10 @@ export function buildWalletPortfolio(snapshot, walletAddress) {
       activeListings: ownedCredits.filter((rec) => rec.currentStatus === "listed").length,
       soldCreditsMWh,
       retiredCreditsMWh,
+      totalEnergyRetiredMWh: retiredCreditsMWh,
+      totalCarbonOffsetKg,
+      total_energy_retired: retiredCreditsMWh,
+      total_carbon_offset: totalCarbonOffsetKg,
       revenueEarnedEth: eth(revenueEarnedWei),
       revenueSpentEth: eth(revenueSpentWei)
     },
@@ -486,10 +506,15 @@ export async function retireRec(tokenId, payload) {
 
   await upsertUser(supabase, wallet);
 
+  const energyRetiredMWh = rec.availableQuantityMWh;
+  const carbonOffsetKg = energyRetiredMWh * CARBON_KG_PER_MWH;
+
   const retirement = {
     token_id: numeric(tokenId),
     wallet_address: wallet,
-    quantity_mwh: rec.availableQuantityMWh,
+    quantity_mwh: energyRetiredMWh,
+    energy_retired: energyRetiredMWh,
+    carbon_offset: carbonOffsetKg,
     purpose: payload.purpose || null,
     retired_at: new Date().toISOString()
   };
@@ -530,11 +555,16 @@ export async function retireRec(tokenId, payload) {
   if (listingError) throw listingError;
 
   return {
+    success: true,
     tokenId: numeric(tokenId),
     stored: true,
+    energy: energyRetiredMWh,
+    carbon_offset: carbonOffsetKg,
     retirement: {
       purpose: payload.purpose || "",
-      quantityMWh: rec.availableQuantityMWh
+      quantityMWh: energyRetiredMWh,
+      energyRetiredMWh,
+      carbonOffsetKg
     }
   };
 }

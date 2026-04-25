@@ -45,6 +45,8 @@ create table if not exists retirements (
   token_id bigint primary key references recs(token_id) on delete cascade,
   wallet_address text not null,
   quantity_mwh numeric,
+  energy_retired numeric,
+  carbon_offset numeric,
   purpose text,
   retired_at timestamptz not null default now(),
   created_at timestamptz not null default now(),
@@ -63,6 +65,9 @@ alter table recs add column if not exists metadata_fingerprint text unique;
 alter table listings add column if not exists price_per_unit numeric;
 alter table listings add column if not exists total_quantity_mwh numeric;
 alter table listings add column if not exists available_quantity_mwh numeric;
+
+alter table retirements add column if not exists energy_retired numeric;
+alter table retirements add column if not exists carbon_offset numeric;
 
 alter table recs drop constraint if exists recs_status_check;
 alter table recs

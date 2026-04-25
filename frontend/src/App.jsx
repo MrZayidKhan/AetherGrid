@@ -86,6 +86,12 @@ function formatEth(value) {
   return Number.isFinite(amount) ? amount.toFixed(4) : "0.0000";
 }
 
+function formatNumber(value, decimals = 0) {
+  const amount = Number(value || 0);
+  if (!Number.isFinite(amount)) return "0";
+  return decimals > 0 ? amount.toFixed(decimals) : String(Math.round(amount));
+}
+
 function getCurrentDateTimeLocal() {
   const now = new Date();
   const offset = now.getTimezoneOffset();
@@ -141,15 +147,17 @@ function Badge({ children, tone = "default" }) {
 
 function MotionButton({ className = "", children, disabled, ...props }) {
   const reduceMotion = useReducedMotion();
+  const { type, ...rest } = props;
 
   return (
     <motion.button
       className={className}
+      type={type || "button"}
       disabled={disabled}
       whileHover={reduceMotion || disabled ? undefined : { scale: 1.03, y: -1.5 }}
       whileTap={reduceMotion || disabled ? undefined : { scale: 0.97 }}
       transition={springSnappy}
-      {...props}
+      {...rest}
     >
       {children}
     </motion.button>
@@ -509,7 +517,10 @@ function RecCard({ rec, listDraft, onListDraftChange, onList, onRetire, busy, re
 
       {rec.currentStatus === "retired" && rec.retirement && (
         <div className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
-          Retired on {formatDate(rec.retirement.retiredAt)}{rec.retirement.purpose ? ` for ${rec.retirement.purpose}` : ""}.
+          Retired on {formatDate(rec.retirement.retiredAt)}{rec.retirement.purpose ? ` for ${rec.retirement.purpose}` : ""}.{" "}
+          <span className="text-rose-100/90">
+            {formatNumber(rec.retirement.energyRetiredMWh ?? rec.retirement.quantityMWh)} MWh | ~{formatNumber(rec.retirement.carbonOffsetKg)} kg CO₂
+          </span>
         </div>
       )}
 
@@ -586,9 +597,15 @@ function DashboardPage({ address, sessionKey }) {
     setBusyId(retireTarget.id);
     setAction(`Retiring REC #${retireTarget.id}...`);
     try {
-      await retireREC(retireTarget.id, { walletAddress: address, purpose });
+      const result = await retireREC(retireTarget.id, { walletAddress: address, purpose });
       await refresh();
-      setAction(`REC #${retireTarget.id} retired successfully.`);
+      const energy = result?.energy ?? result?.retirement?.energyRetiredMWh ?? result?.retirement?.quantityMWh;
+      const carbon = result?.carbon_offset ?? result?.retirement?.carbonOffsetKg;
+      if (energy !== undefined && carbon !== undefined) {
+        setAction(`Offset: ${formatNumber(energy)} MWh | ~${formatNumber(carbon)} kg CO₂`);
+      } else {
+        setAction(`REC #${retireTarget.id} retired successfully.`);
+      }
       setRetireTarget(null);
     } catch (err) {
       setAction(err?.message || String(err));
@@ -617,7 +634,11 @@ function DashboardPage({ address, sessionKey }) {
         <MetricCard label="Total energy generated" value={`${stats.totalEnergyGeneratedMWh} MWh`} detail="All minted energy recorded for this wallet." />
         <MetricCard label="Active listings" value={String(stats.activeListings)} detail="Credits currently available in the marketplace." />
         <MetricCard label="Sold credits" value={`${stats.soldCreditsMWh} MWh`} detail="Quantity sold through partial or full marketplace trades." />
-        <MetricCard label="Retired credits" value={`${stats.retiredCreditsMWh} MWh`} detail="Credits permanently removed from marketplace reuse." />
+        <MetricCard
+          label="Retired impact"
+          value={`${stats.retiredCreditsMWh} MWh | ~${formatNumber(stats.totalCarbonOffsetKg ?? stats.total_carbon_offset)} kg CO₂`}
+          detail="Energy permanently offset and removed from marketplace reuse."
+        />
         <MetricCard
           label="Revenue"
           value={<div><div>Earned {formatEth(stats.revenueEarnedEth)} ETH</div><div className="mt-2 text-xl text-slate-300">Spent {formatEth(stats.revenueSpentEth)} ETH</div></div>}
