@@ -1,35 +1,42 @@
-﻿import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowRight,
-  ChevronDown,
   Gauge,
   LoaderCircle,
+  Leaf,
+  MapPin,
   Shield,
   ShoppingCart,
   SunMedium,
   Wallet,
   Wind,
+  X,
   Zap
 } from "lucide-react";
-import { buyREC, listREC, mintREC, useAdminAnalytics, useContractCompatibility, useMarketplaceRECs, useUserRECs } from "./hooks/useAetherGrid";
+import {
+  buyREC,
+  listREC,
+  mintREC,
+  retireREC,
+  saveMintedRecMetadata,
+  useAdminAnalytics,
+  useContractCompatibility,
+  useMarketplaceRECs,
+  useUserPortfolio,
+  validateMintDraft
+} from "./hooks/useAetherGrid";
 import { getConfiguredChain, isAdminAddress, shortChainLabel } from "./lib/contract";
 import { useWallet } from "./hooks/useWallet";
 import "./styles.css";
-
-const PLANT_OPTIONS = [
-  { plant: "Solar Ridge", location: "Rajasthan", sourceType: "solar" },
-  { plant: "Wind Coast", location: "Tamil Nadu", sourceType: "wind" },
-  { plant: "Hydro Vale", location: "Uttarakhand", sourceType: "hydro" },
-  { plant: "BioLoop Park", location: "Maharashtra", sourceType: "biomass" }
-];
 
 const SOURCE_LABELS = {
   solar: "Solar",
   wind: "Wind",
   hydro: "Hydro",
   biomass: "Biomass",
-  renewable: "Renewable"
+  renewable: "Renewable",
+  geothermal: "Geothermal"
 };
 
 function shortAddress(address) {
@@ -37,7 +44,21 @@ function shortAddress(address) {
 }
 
 function formatDate(value) {
-  return value ? new Date(value).toLocaleString() : "Pending";
+  if (!value) return "Pending";
+  const date = typeof value === "number" ? new Date(value) : new Date(String(value));
+  return Number.isNaN(date.getTime()) ? "Pending" : date.toLocaleString();
+}
+
+function formatEth(value) {
+  const amount = Number(value || 0);
+  return Number.isFinite(amount) ? amount.toFixed(4) : "0.0000";
+}
+
+function statusTone(status) {
+  if (status === "retired") return "danger";
+  if (status === "listed") return "accent";
+  if (status === "sold") return "muted";
+  return "success";
 }
 
 function Badge({ children, tone = "default" }) {
@@ -70,8 +91,8 @@ function MetricCard({ label, value, detail }) {
   return (
     <div className="glass rounded-xl p-5">
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">{label}</p>
-      <p className="mt-3 text-3xl font-extrabold text-white">{value}</p>
-      <p className="mt-2 text-sm text-slate-400">{detail}</p>
+      <div className="mt-3 text-3xl font-extrabold text-white">{value}</div>
+      {detail && <p className="mt-2 text-sm text-slate-400">{detail}</p>}
     </div>
   );
 }
@@ -105,7 +126,11 @@ function ContractWarning({ error, onRetry }) {
 function Shell({ address, isAdmin, onConnect, children }) {
   const nav = isAdmin
     ? [["Admin", "/admin", Shield]]
-    : [["Dashboard", "/dashboard", Gauge], ["Marketplace", "/marketplace", ShoppingCart]];
+    : [
+        ["Dashboard", "/dashboard", Gauge],
+        ["Mint", "/mint", Leaf],
+        ["Marketplace", "/marketplace", ShoppingCart]
+      ];
 
   return (
     <div className="min-h-screen bg-[#07111f] text-slate-100">
@@ -119,7 +144,7 @@ function Shell({ address, isAdmin, onConnect, children }) {
             <span className="flex h-11 w-11 items-center justify-center rounded-md bg-[linear-gradient(135deg,#22d3ee,#6366f1,#d946ef)] text-white shadow-neon"><Zap size={20} /></span>
             <div>
               <p className="text-lg font-extrabold text-white">AetherGrid</p>
-              <p className="text-xs text-slate-400">Renewable Energy Credit Exchange</p>
+              <p className="text-xs text-slate-400">Energy → Credit → Trade → Retirement</p>
             </div>
           </Link>
           <nav className="hidden items-center gap-1 md:flex">
@@ -134,6 +159,17 @@ function Shell({ address, isAdmin, onConnect, children }) {
             ))}
           </nav>
           <button className="button-primary min-w-[174px]" onClick={onConnect}><Wallet size={16} />{address ? shortAddress(address) : "Connect Wallet"}</button>
+        </div>
+        <div className="mx-auto flex max-w-7xl gap-2 overflow-x-auto px-4 pb-4 md:hidden">
+          {nav.map(([label, path, Icon]) => (
+            <NavLink
+              key={path}
+              to={path}
+              className={({ isActive }) => `flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-sm font-semibold ${isActive ? "bg-white/10 text-white" : "border border-white/10 bg-white/5 text-slate-300"}`}
+            >
+              <Icon size={16} />{label}
+            </NavLink>
+          ))}
         </div>
       </header>
       {children}
@@ -153,9 +189,9 @@ function Landing({ connect, connecting, address, error, compatible, isAdmin }) {
   return (
     <div className="mx-auto grid min-h-[calc(100vh-76px)] max-w-7xl items-center gap-8 px-4 py-12 lg:grid-cols-[1.1fr_0.9fr]">
       <div>
-        <Badge tone="accent">{shortChainLabel(getConfiguredChain().chainId)} fractional REC market</Badge>
-        <h1 className="mt-6 max-w-4xl text-5xl font-extrabold leading-tight tracking-tight text-white md:text-7xl">Trade renewable credits with provenance, pricing depth, and clean roles.</h1>
-        <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-300">AetherGrid now supports authenticated mint metadata, unit pricing for fractional trades, and a view-only admin surface. The contract stays the source of truth throughout.</p>
+        <Badge tone="accent">{shortChainLabel(getConfiguredChain().chainId)} REC exchange</Badge>
+        <h1 className="mt-6 max-w-4xl text-5xl font-extrabold leading-tight tracking-tight text-white md:text-7xl">Trade renewable energy credits with lifecycle clarity.</h1>
+        <p className="mt-6 max-w-2xl text-lg leading-8 text-slate-300">AetherGrid keeps 1 REC = 1 MWh, supports partial marketplace buying, and now layers dashboard analytics, retirement tracking, and REC history on top of the existing mint-list-buy flow.</p>
         <div className="mt-8 flex flex-wrap gap-3">
           <button className="button-primary" onClick={handleStart} disabled={connecting || !compatible}>{connecting ? <LoaderCircle className="animate-spin" size={16} /> : <Wallet size={16} />}Connect and continue</button>
           {!isAdmin && <Link to="/marketplace" className="button-ghost">Browse market<ArrowRight size={16} /></Link>}
@@ -164,129 +200,182 @@ function Landing({ connect, connecting, address, error, compatible, isAdmin }) {
         {error && <p className="mt-3 text-sm text-rose-300">{error}</p>}
       </div>
       <div className="grid gap-4 md:grid-cols-2">
-        <MetricCard label="Minting" value="Metadata-backed" detail="Plant, location, and source type attach on-chain." />
-        <MetricCard label="Marketplace" value="Per credit" detail="Listings price each unit instead of all-or-nothing lots." />
-        <MetricCard label="Admin" value="View only" detail="Admin wallets get analytics, not trading actions." />
-        <MetricCard label="Buyer flow" value="Fractional" detail="Buy the exact amount you need and receive a new REC lot." />
+        <MetricCard label="Standard" value="1 REC = 1 MWh" detail="All minting, listing, buying, and retirement views now follow the same quantity model." />
+        <MetricCard label="Marketplace" value="Partial buy" detail="Buy only the remaining MWh you need, with dynamic total pricing." />
+        <MetricCard label="Retirement" value="Lifecycle-aware" detail="Credits can be manually retired and then stay excluded from marketplace reuse." />
+        <MetricCard label="Transparency" value="Timeline view" detail="Each REC shows minter, timestamps, trade history, and current status." />
       </div>
     </div>
   );
 }
 
-function MintPanel({ onMint, action, disabled }) {
-  const [form, setForm] = useState({
-    energy: "100",
-    plant: PLANT_OPTIONS[0].plant,
-    location: PLANT_OPTIONS[0].location,
-    sourceType: PLANT_OPTIONS[0].sourceType
-  });
-
-  function handlePlantChange(value) {
-    const option = PLANT_OPTIONS.find((item) => item.plant === value);
-    if (!option) return;
-    setForm((prev) => ({
-      ...prev,
-      plant: option.plant,
-      location: option.location,
-      sourceType: option.sourceType
-    }));
-  }
-
-  async function submit() {
-    await onMint(form, () => setForm((prev) => ({ ...prev, energy: "100" })));
+function Timeline({ items }) {
+  if (!items?.length) {
+    return <p className="text-sm text-slate-500">No history recorded yet.</p>;
   }
 
   return (
-    <Panel title="Mint REC" subtitle="Keep the flow simple while attaching provenance to the credit lot.">
-      <label className="text-sm font-semibold text-slate-300">Energy (MWh)</label>
-      <input className="input mt-2" type="number" min="1" value={form.energy} onChange={(e) => setForm((prev) => ({ ...prev, energy: e.target.value }))} />
-
-      <label className="mt-4 block text-sm font-semibold text-slate-300">Plant</label>
-      <select className="input mt-2" value={form.plant} onChange={(e) => handlePlantChange(e.target.value)}>
-        {PLANT_OPTIONS.map((option) => <option key={option.plant} value={option.plant}>{option.plant}</option>)}
-      </select>
-
-      <div className="mt-4 grid gap-4 md:grid-cols-2">
-        <div>
-          <label className="text-sm font-semibold text-slate-300">Location</label>
-          <select className="input mt-2" value={form.location} onChange={(e) => setForm((prev) => ({ ...prev, location: e.target.value }))}>
-            {[...new Set(PLANT_OPTIONS.map((option) => option.location))].map((location) => <option key={location} value={location}>{location}</option>)}
-          </select>
+    <div className="space-y-3">
+      {items.map((item, index) => (
+        <div key={`${item.type}-${item.timestamp || index}`} className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <Badge tone={item.type === "retired" ? "danger" : item.type === "listed" ? "accent" : "success"}>{item.title}</Badge>
+            <span className="text-xs text-slate-500">{formatDate(item.timestamp)}</span>
+          </div>
+          <p className="mt-2 text-sm text-slate-300">{item.detail}</p>
         </div>
-        <div>
-          <label className="text-sm font-semibold text-slate-300">Source</label>
-          <select className="input mt-2" value={form.sourceType} onChange={(e) => setForm((prev) => ({ ...prev, sourceType: e.target.value }))}>
-            {Object.entries(SOURCE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </div>
-      </div>
-
-      <button className="button-primary mt-4 w-full" onClick={submit} disabled={disabled}>Mint REC</button>
-      {action && <p className="mt-3 text-sm text-slate-300">{action}</p>}
-    </Panel>
+      ))}
+    </div>
   );
 }
 
-function UserRecCard({ rec, priceValue, onPriceChange, onList, listingDisabled }) {
+function RetirementModal({ rec, open, busy, onClose, onConfirm }) {
+  const [purpose, setPurpose] = useState("");
+
+  useEffect(() => {
+    if (!open) setPurpose("");
+  }, [open]);
+
+  if (!open || !rec) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 px-4 backdrop-blur-sm">
+      <div className="glass w-full max-w-lg rounded-2xl p-6">
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <div>
+            <h3 className="text-xl font-extrabold text-white">Retire REC #{rec.id}</h3>
+            <p className="mt-2 text-sm text-slate-400">Retire this REC to offset {rec.availableQuantityMWh} MWh of energy consumption?</p>
+          </div>
+          <button className="button-ghost px-3 py-2" onClick={onClose}><X size={16} /></button>
+        </div>
+        <label className="text-sm font-semibold text-slate-300">Purpose (optional)</label>
+        <input
+          className="input mt-2"
+          placeholder="home, factory, EV, datacenter"
+          value={purpose}
+          onChange={(event) => setPurpose(event.target.value)}
+        />
+        <div className="mt-5 flex justify-end gap-3">
+          <button className="button-ghost" onClick={onClose} disabled={busy}>Cancel</button>
+          <button className="button-primary" onClick={() => onConfirm(purpose)} disabled={busy}>
+            {busy ? <LoaderCircle className="animate-spin" size={16} /> : "Confirm retirement"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function RecCard({ rec, listDraft, onListDraftChange, onList, onRetire, busy, readOnly = false }) {
+  const totalValue = Number(listDraft || 0) > 0 ? (Number(listDraft) * rec.availableQuantityMWh).toFixed(4) : "0.0000";
+
   return (
     <article className="rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-glass">
-      <div className="flex items-center justify-between gap-3">
-        <p className="font-extrabold text-white">REC #{rec.id}</p>
-        <Badge tone={rec.isListed ? "accent" : "success"}>{rec.isListed ? "Listed" : "Owned"}</Badge>
-      </div>
-      <div className="mt-4 flex items-center gap-3">
-        <Badge tone="muted">{SOURCE_LABELS[rec.sourceType] || rec.sourceType}</Badge>
-        <span className="text-sm text-slate-400">{rec.plant}</span>
-      </div>
-      <p className="mt-4 text-3xl font-extrabold text-cyan-300">{rec.availableEnergy} / {rec.totalEnergy} MWh</p>
-      <p className="mt-2 text-sm text-slate-400">Minted {formatDate(rec.timestamp)} · {rec.location}</p>
-      {rec.parentRecId > 0 && <p className="mt-2 text-xs text-violet-300">Derived from REC #{rec.parentRecId}</p>}
-      {rec.isListed ? (
-        <div className="mt-5 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">
-          Price per credit: {rec.pricePerUnitEth} ETH
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-extrabold text-white">REC #{rec.id}</p>
+          <p className="mt-1 text-sm text-slate-400">Minted by {shortAddress(rec.mintedBy)}</p>
         </div>
-      ) : (
-        <div className="mt-5 space-y-3">
-          <input className="input" placeholder="ETH price per credit" value={priceValue} onChange={(e) => onPriceChange(e.target.value)} />
-          <button className="button-primary w-full" onClick={onList} disabled={listingDisabled}>List REC</button>
+        <Badge tone={statusTone(rec.currentStatus)}>{rec.currentStatus[0].toUpperCase() + rec.currentStatus.slice(1)}</Badge>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Badge tone="muted">{SOURCE_LABELS[rec.sourceType] || rec.sourceType}</Badge>
+        <span className="text-sm text-slate-400">{rec.plantName || "Unnamed plant"}</span>
+      </div>
+
+      <p className="mt-4 text-3xl font-extrabold text-cyan-300">{rec.availableQuantityMWh} / {rec.totalQuantityMWh} MWh</p>
+      <div className="mt-3 space-y-2 text-sm text-slate-400">
+        <p className="flex items-center gap-2"><MapPin size={14} />{rec.location}</p>
+        <p>Generated: {formatDate(rec.generationTimestamp)}</p>
+        {rec.meterId && <p>Meter ID: {rec.meterId}</p>}
+        {rec.parentRecId > 0 && <p>Purchased from REC #{rec.parentRecId}</p>}
+      </div>
+
+      {rec.currentStatus === "listed" && (
+        <div className="mt-4 rounded-xl border border-cyan-400/20 bg-cyan-500/10 px-4 py-3 text-sm text-cyan-200">
+          Listed at {rec.pricePerUnitEth} ETH per MWh
         </div>
       )}
+
+      {rec.currentStatus === "retired" && rec.retirement && (
+        <div className="mt-4 rounded-xl border border-rose-400/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">
+          Retired on {formatDate(rec.retirement.retiredAt)}{rec.retirement.purpose ? ` for ${rec.retirement.purpose}` : ""}.
+        </div>
+      )}
+
+      {rec.currentStatus === "active" && !readOnly && (
+        <div className="mt-5 space-y-3">
+          <input
+            className="input"
+            type="number"
+            min="0.000001"
+            step="0.000001"
+            placeholder="ETH per MWh"
+            value={listDraft}
+            onChange={(event) => onListDraftChange(event.target.value)}
+          />
+          <div className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-slate-300">
+            Full lot value at this price: {totalValue} ETH
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <button className="button-primary w-full" onClick={onList} disabled={busy || rec.availableQuantityMWh <= 0}>List REC</button>
+            <button className="button-ghost w-full" onClick={onRetire} disabled={busy || rec.availableQuantityMWh <= 0}>Retire</button>
+          </div>
+        </div>
+      )}
+
+      <div className="mt-6">
+        <p className="mb-3 text-sm font-semibold text-slate-200">Timeline</p>
+        <Timeline items={rec.timeline} />
+      </div>
     </article>
   );
 }
 
 function DashboardPage({ address, sessionKey }) {
-  const { recs, loading, error, refresh } = useUserRECs(address, sessionKey);
-  const [price, setPrice] = useState({});
+  const { stats, credits, loading, error, refresh } = useUserPortfolio(address, sessionKey);
+  const [priceDrafts, setPriceDrafts] = useState({});
   const [action, setAction] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busyId, setBusyId] = useState(null);
+  const [retireTarget, setRetireTarget] = useState(null);
 
-  async function handleMint(form, reset) {
-    setBusy(true);
-    setAction("Minting REC...");
+  const activeCredits = credits.filter((rec) => rec.currentStatus !== "retired");
+  const retiredCredits = credits.filter((rec) => rec.currentStatus === "retired");
+
+  async function handleList(rec) {
+    const price = priceDrafts[rec.id];
+    if (!price || Number(price) <= 0) {
+      setAction("Enter a valid ETH price per MWh before listing.");
+      return;
+    }
+
+    setBusyId(rec.id);
+    setAction(`Listing REC #${rec.id}...`);
     try {
-      await mintREC(form);
+      await listREC(rec.id, price);
       await refresh();
-      reset();
-      setAction("REC minted successfully.");
+      setAction(`REC #${rec.id} is now listed.`);
     } catch (err) {
       setAction(err?.message || String(err));
     } finally {
-      setBusy(false);
+      setBusyId(null);
     }
   }
 
-  async function handleList(recId) {
-    setBusy(true);
-    setAction(`Listing REC #${recId}...`);
+  async function handleRetire(purpose) {
+    if (!retireTarget) return;
+    setBusyId(retireTarget.id);
+    setAction(`Retiring REC #${retireTarget.id}...`);
     try {
-      await listREC(recId, price[recId] || "0.01");
+      await retireREC(retireTarget.id, { walletAddress: address, purpose });
       await refresh();
-      setAction(`REC #${recId} listed.`);
+      setAction(`REC #${retireTarget.id} retired successfully.`);
+      setRetireTarget(null);
     } catch (err) {
       setAction(err?.message || String(err));
     } finally {
-      setBusy(false);
+      setBusyId(null);
     }
   }
 
@@ -294,30 +383,199 @@ function DashboardPage({ address, sessionKey }) {
     <div className="mx-auto max-w-7xl px-4 py-10">
       <div className="mb-8 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-4xl font-extrabold text-white">My REC Inventory</h1>
-          <p className="mt-3 max-w-2xl text-slate-400">Wallet {shortAddress(address)} owns the REC lots shown below. Mint new inventory with provenance data or list current holdings at a per-credit price.</p>
+          <h1 className="text-4xl font-extrabold text-white">Dashboard</h1>
+          <p className="mt-3 max-w-2xl text-slate-400">Track the REC lifecycle for wallet {shortAddress(address)} without adding vanity metrics. Quantities are always shown in MWh.</p>
         </div>
         <Badge>{shortChainLabel(getConfiguredChain().chainId)}</Badge>
       </div>
-      <div className="grid gap-5 xl:grid-cols-[380px_1fr]">
-        <MintPanel onMint={handleMint} action={action} disabled={busy} />
-        <Panel title="Owned RECs" subtitle="Only wallet-owned lots are visible here." action={<button className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</button>}>
-          <ErrorBanner message={error} />
-          {!recs.length && !loading && <p className="mt-4 text-slate-400">No RECs owned yet.</p>}
-          <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {recs.map((rec) => (
-              <UserRecCard
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <MetricCard label="Total RECs minted" value={String(stats.totalRecsMinted)} detail="Primary credits minted by this wallet." />
+        <MetricCard label="Total energy generated" value={`${stats.totalEnergyGeneratedMWh} MWh`} detail="All minted energy recorded for this wallet." />
+        <MetricCard label="Active listings" value={String(stats.activeListings)} detail="Credits currently available in the marketplace." />
+        <MetricCard label="Sold credits" value={`${stats.soldCreditsMWh} MWh`} detail="Quantity sold through partial or full marketplace trades." />
+        <MetricCard label="Retired credits" value={`${stats.retiredCreditsMWh} MWh`} detail="Credits permanently removed from marketplace reuse." />
+        <MetricCard
+          label="Revenue"
+          value={<div><div>Earned {formatEth(stats.revenueEarnedEth)} ETH</div><div className="mt-2 text-xl text-slate-300">Spent {formatEth(stats.revenueSpentEth)} ETH</div></div>}
+          detail="Marketplace cash flow for this wallet."
+        />
+      </div>
+
+      <div className="mt-6 rounded-2xl border border-emerald-400/20 bg-emerald-500/10 px-5 py-4 text-sm text-emerald-100">
+        Energy → Credit → Trade → Retirement
+      </div>
+
+      <div className="mt-6">
+        <Panel title="Owned credits" subtitle="Active and listed credits stay here until they are retired." action={<button className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</button>}>
+          <ErrorBanner message={error || action} />
+          {!activeCredits.length && !loading && <p className="mt-4 text-slate-400">No active or listed credits owned yet.</p>}
+          <div className="mt-4 grid gap-4 xl:grid-cols-2">
+            {activeCredits.map((rec) => (
+              <RecCard
                 key={rec.id}
                 rec={rec}
-                priceValue={price[rec.id] || ""}
-                onPriceChange={(value) => setPrice((prev) => ({ ...prev, [rec.id]: value }))}
-                onList={() => handleList(rec.id)}
-                listingDisabled={busy || rec.availableEnergy <= 0}
+                listDraft={priceDrafts[rec.id] || ""}
+                onListDraftChange={(value) => setPriceDrafts((prev) => ({ ...prev, [rec.id]: value }))}
+                onList={() => handleList(rec)}
+                onRetire={() => setRetireTarget(rec)}
+                busy={busyId === rec.id}
               />
             ))}
           </div>
         </Panel>
       </div>
+
+      <div className="mt-6">
+        <Panel title="Retired credits" subtitle="Retired RECs are separated from active inventory and cannot be relisted through the app.">
+          {!retiredCredits.length && <p className="text-slate-400">No retired credits yet.</p>}
+          <div className="mt-4 grid gap-4 xl:grid-cols-2">
+            {retiredCredits.map((rec) => (
+              <RecCard
+                key={rec.id}
+                rec={rec}
+                listDraft=""
+                onListDraftChange={() => {}}
+                onList={() => {}}
+                onRetire={() => {}}
+                busy={false}
+              />
+            ))}
+          </div>
+        </Panel>
+      </div>
+
+      <RetirementModal
+        rec={retireTarget}
+        open={Boolean(retireTarget)}
+        busy={busyId === retireTarget?.id}
+        onClose={() => setRetireTarget(null)}
+        onConfirm={handleRetire}
+      />
+    </div>
+  );
+}
+
+function MintPage({ address, sessionKey }) {
+  const { refresh } = useUserPortfolio(address, sessionKey);
+  const [form, setForm] = useState({
+    energyAmountMWh: "",
+    generationTimestamp: "",
+    location: "",
+    sourceType: "solar",
+    meterId: "",
+    plantName: ""
+  });
+  const [errors, setErrors] = useState({});
+  const [action, setAction] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  function validate() {
+    const nextErrors = {};
+    if (!form.energyAmountMWh || !Number.isInteger(Number(form.energyAmountMWh)) || Number(form.energyAmountMWh) <= 0) {
+      nextErrors.energyAmountMWh = "Enter a whole-number energy amount in MWh.";
+    }
+    if (!form.generationTimestamp) nextErrors.generationTimestamp = "Choose the generation timestamp.";
+    if (!form.location.trim()) nextErrors.location = "Location is required.";
+    if (!form.sourceType.trim()) nextErrors.sourceType = "Source type is required.";
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  }
+
+  async function submit() {
+    if (!validate()) {
+      setAction("Complete the required minting fields.");
+      return;
+    }
+
+    setBusy(true);
+    setAction("Validating mint details...");
+    try {
+      const payload = { walletAddress: address, ...form };
+      const validation = await validateMintDraft(payload);
+      if (validation.duplicate) {
+        setAction("This REC metadata already exists for your wallet. Duplicate minting is blocked in the app.");
+        return;
+      }
+
+      setAction("Submitting mint transaction...");
+      const minted = await mintREC(form);
+      if (!minted.recId) {
+        throw new Error("Mint succeeded, but the new REC id could not be read from the transaction receipt.");
+      }
+
+      const metadataResult = await saveMintedRecMetadata(minted.recId, {
+        walletAddress: address,
+        ...form,
+        txHash: minted.txHash,
+        metadataFingerprint: validation.fingerprint
+      });
+      await refresh();
+      setForm({
+        energyAmountMWh: "",
+        generationTimestamp: "",
+        location: "",
+        sourceType: "solar",
+        meterId: "",
+        plantName: ""
+      });
+      setErrors({});
+      setAction(metadataResult.stored
+        ? `REC #${minted.recId} minted and metadata recorded.`
+        : `REC #${minted.recId} minted. Backend metadata sync is currently unavailable, but the on-chain mint succeeded.`);
+    } catch (err) {
+      setAction(err?.message || String(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl px-4 py-10">
+      <div className="mb-8">
+        <h1 className="text-4xl font-extrabold text-white">Mint</h1>
+        <p className="mt-3 max-w-2xl text-slate-400">Create a REC with structured metadata. Required fields stay minimal, optional fields help with traceability, and all quantities remain in MWh.</p>
+      </div>
+
+      <Panel title="Producer mint form" subtitle="Required: energy amount, timestamp, location, source type. Optional: meter ID and plant name.">
+        <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            <label className="text-sm font-semibold text-slate-300">Energy amount (MWh)</label>
+            <input className="input mt-2" type="number" min="1" step="1" value={form.energyAmountMWh} onChange={(event) => setForm((prev) => ({ ...prev, energyAmountMWh: event.target.value }))} />
+            {errors.energyAmountMWh && <p className="mt-2 text-sm text-rose-300">{errors.energyAmountMWh}</p>}
+          </div>
+          <div>
+            <label className="text-sm font-semibold text-slate-300">Timestamp</label>
+            <input className="input mt-2" type="datetime-local" value={form.generationTimestamp} onChange={(event) => setForm((prev) => ({ ...prev, generationTimestamp: event.target.value }))} />
+            {errors.generationTimestamp && <p className="mt-2 text-sm text-rose-300">{errors.generationTimestamp}</p>}
+          </div>
+          <div>
+            <label className="text-sm font-semibold text-slate-300">Location</label>
+            <input className="input mt-2" value={form.location} onChange={(event) => setForm((prev) => ({ ...prev, location: event.target.value }))} placeholder="Rajasthan, India" />
+            {errors.location && <p className="mt-2 text-sm text-rose-300">{errors.location}</p>}
+          </div>
+          <div>
+            <label className="text-sm font-semibold text-slate-300">Source type</label>
+            <select className="input mt-2" value={form.sourceType} onChange={(event) => setForm((prev) => ({ ...prev, sourceType: event.target.value }))}>
+              {Object.entries(SOURCE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+            {errors.sourceType && <p className="mt-2 text-sm text-rose-300">{errors.sourceType}</p>}
+          </div>
+          <div>
+            <label className="text-sm font-semibold text-slate-300">Meter ID (optional)</label>
+            <input className="input mt-2" value={form.meterId} onChange={(event) => setForm((prev) => ({ ...prev, meterId: event.target.value }))} placeholder="MTR-204-A" />
+          </div>
+          <div>
+            <label className="text-sm font-semibold text-slate-300">Plant name (optional)</label>
+            <input className="input mt-2" value={form.plantName} onChange={(event) => setForm((prev) => ({ ...prev, plantName: event.target.value }))} placeholder="Solar Ridge 7" />
+          </div>
+        </div>
+
+        <button className="button-primary mt-5 w-full" onClick={submit} disabled={busy}>
+          {busy ? <LoaderCircle className="animate-spin" size={16} /> : "Mint REC"}
+        </button>
+        {action && <p className="mt-4 text-sm text-slate-300">{action}</p>}
+      </Panel>
     </div>
   );
 }
@@ -329,16 +587,21 @@ function MarketplacePage({ address, sessionKey }) {
   const [busyId, setBusyId] = useState(null);
 
   async function handleBuy(rec) {
-    const amount = Number(amounts[rec.id] || rec.availableEnergy);
+    const quantity = Number(amounts[rec.id] || rec.availableQuantityMWh);
+    if (!Number.isInteger(quantity) || quantity <= 0 || quantity > rec.availableQuantityMWh) {
+      setAction(`Choose a quantity between 1 and ${rec.availableQuantityMWh} MWh.`);
+      return;
+    }
+
     setBusyId(rec.id);
-    setAction(`Submitting buy for REC #${rec.id}... check MetaMask.`);
+    setAction(`Submitting purchase for REC #${rec.id}...`);
     try {
-      await buyREC(rec.id, amount, rec.pricePerUnitWei);
+      await buyREC(rec.id, quantity, rec.pricePerUnitWei);
       await refresh();
-      setAction(`Bought ${amount} credits from REC #${rec.id}.`);
+      setAction(`Bought ${quantity} MWh from REC #${rec.id}.`);
       setAmounts((prev) => ({ ...prev, [rec.id]: "" }));
     } catch (err) {
-      setAction(`Buy failed: ${err?.message || String(err)}`);
+      setAction(err?.message || String(err));
     } finally {
       setBusyId(null);
     }
@@ -349,18 +612,18 @@ function MarketplacePage({ address, sessionKey }) {
       <div className="mb-8 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-4xl font-extrabold text-white">Marketplace</h1>
-          <p className="mt-3 max-w-2xl text-slate-400">Each listing is priced per credit. Buy the exact amount you need and receive a fresh REC lot in your wallet inventory.</p>
+          <p className="mt-3 max-w-2xl text-slate-400">Each listing exposes total quantity, remaining quantity, and price per MWh. The total price updates as you change the purchase quantity.</p>
         </div>
-        <Badge tone="accent">Live Market</Badge>
+        <Badge tone="accent">Open market</Badge>
       </div>
-      <Panel title="Listed RECs" subtitle="Fractional listings with provenance context." action={<button className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</button>}>
-        <ErrorBanner message={error} />
-        {action && <p className="mb-4 text-sm text-slate-300">{action}</p>}
-        {!recs.length && !loading && <p className="text-slate-400">No listed RECs found.</p>}
+
+      <Panel title="Active listings" subtitle="Retired credits stay out of this feed. Partial purchases reduce remaining MWh until a listing reaches zero." action={<button className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</button>}>
+        <ErrorBanner message={error || action} />
+        {!recs.length && !loading && <p className="text-slate-400">No active listings found.</p>}
         <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {recs.map((rec) => {
-            const amount = Number(amounts[rec.id] || rec.availableEnergy);
-            const totalEstimate = amount > 0 ? (Number(rec.pricePerUnitEth || 0) * amount).toFixed(4) : "0.0000";
+            const quantity = Number(amounts[rec.id] || rec.availableQuantityMWh);
+            const totalEstimate = quantity > 0 ? (Number(rec.pricePerUnitEth || 0) * quantity).toFixed(4) : "0.0000";
             return (
               <article key={rec.id} className="rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-glass">
                 <div className="flex items-center justify-between gap-3">
@@ -371,20 +634,25 @@ function MarketplacePage({ address, sessionKey }) {
                   {rec.sourceType === "solar" ? <SunMedium size={16} /> : <Wind size={16} />}
                   <span>{SOURCE_LABELS[rec.sourceType] || rec.sourceType}</span>
                 </div>
-                <p className="mt-3 text-3xl font-extrabold text-cyan-300">{rec.availableEnergy} MWh</p>
-                <p className="mt-2 text-sm text-slate-400">{rec.plant} · {rec.location}</p>
-                <p className="mt-3 text-sm text-slate-300">Price per credit: {rec.pricePerUnitEth} ETH</p>
+                <div className="mt-4 space-y-2 text-sm text-slate-300">
+                  <p>Total quantity: <span className="font-semibold text-white">{rec.totalQuantityMWh} MWh</span></p>
+                  <p>Remaining quantity: <span className="font-semibold text-cyan-300">{rec.availableQuantityMWh} MWh</span></p>
+                  <p>Price per unit: <span className="font-semibold text-white">{rec.pricePerUnitEth} ETH</span></p>
+                  <p>{rec.plantName} · {rec.location}</p>
+                </div>
+
                 <div className="mt-4 space-y-3">
                   <input
                     className="input"
                     type="number"
                     min="1"
-                    max={rec.availableEnergy}
-                    value={amounts[rec.id] || rec.availableEnergy}
-                    onChange={(e) => setAmounts((prev) => ({ ...prev, [rec.id]: e.target.value }))}
+                    step="1"
+                    max={rec.availableQuantityMWh}
+                    value={amounts[rec.id] || rec.availableQuantityMWh}
+                    onChange={(event) => setAmounts((prev) => ({ ...prev, [rec.id]: event.target.value }))}
                   />
                   <div className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-slate-300">
-                    Total estimate: {totalEstimate} ETH
+                    Dynamic total price: {totalEstimate} ETH
                   </div>
                   <button
                     className="button-primary w-full"
@@ -392,8 +660,13 @@ function MarketplacePage({ address, sessionKey }) {
                     onClick={() => handleBuy(rec)}
                   >
                     {busyId === rec.id ? <LoaderCircle className="animate-spin" size={16} /> : <ShoppingCart size={16} />}
-                    Buy credits
+                    Buy quantity
                   </button>
+                </div>
+
+                <div className="mt-6">
+                  <p className="mb-3 text-sm font-semibold text-slate-200">Timeline</p>
+                  <Timeline items={rec.timeline} />
                 </div>
               </article>
             );
@@ -404,92 +677,44 @@ function MarketplacePage({ address, sessionKey }) {
   );
 }
 
-function UserHistoryRow({ item }) {
-  const tone = item.type === "mint" ? "success" : item.type === "buy" ? "accent" : item.type === "sell" ? "muted" : "default";
-  return (
-    <div className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3">
-      <div className="flex items-center justify-between gap-3">
-        <Badge tone={tone}>{item.type.toUpperCase()}</Badge>
-        <span className="text-xs text-slate-500">{formatDate(item.timestamp)}</span>
-      </div>
-      <p className="mt-2 text-sm text-slate-200">{item.description}</p>
-    </div>
-  );
-}
-
-function AdminPage({ address, sessionKey }) {
-  const { stats, userMetrics, userHistories, loading, error, refresh } = useAdminAnalytics(true, sessionKey);
-  const [expanded, setExpanded] = useState("");
+function AdminPage({ sessionKey }) {
+  const { stats, recs, loading, error, refresh } = useAdminAnalytics(true, sessionKey);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10">
-      <div className="mb-8 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+      <div className="mb-8 flex items-center justify-between gap-4">
         <div>
           <h1 className="text-4xl font-extrabold text-white">Admin Dashboard</h1>
-          <p className="mt-3 max-w-2xl text-slate-400">View-only oversight for {shortAddress(address)}. This surface tracks issuance, trading activity, and per-user histories from contract state and events.</p>
+          <p className="mt-3 max-w-2xl text-slate-400">Global registry analytics powered by chain state plus backend lifecycle metadata.</p>
         </div>
         <Badge tone="accent">Admin</Badge>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-4">
-        <MetricCard label="Total RECs minted" value={String(stats.totalMinted)} detail="Primary producer mints" />
-        <MetricCard label="Energy traded" value={`${stats.totalEnergyTraded} MWh`} detail="Fractional energy settled" />
-        <MetricCard label="Transactions" value={String(stats.totalTransactions)} detail="Buy-side executions" />
-        <MetricCard label="Volume" value={`${stats.totalVolumeEth} ETH`} detail="Gross traded value" />
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <MetricCard label="Total RECs minted" value={String(stats.totalRecsMinted || 0)} detail="All REC lots minted on-chain." />
+        <MetricCard label="Total energy generated" value={`${stats.totalEnergyGeneratedMWh || 0} MWh`} detail="Cumulative minted energy." />
+        <MetricCard label="Active listings" value={String(stats.activeListings || 0)} detail="Listings currently open." />
+        <MetricCard label="Sold credits" value={`${stats.soldCreditsMWh || 0} MWh`} detail="Marketplace energy already sold." />
+        <MetricCard label="Retired credits" value={`${stats.retiredCreditsMWh || 0} MWh`} detail="Energy permanently offset." />
+        <MetricCard label="Revenue" value={`${formatEth(stats.revenueEth)} ETH`} detail="Gross marketplace turnover." />
       </div>
 
       <div className="mt-6">
-        <Panel title="User insights" subtitle="Current holdings plus bought and sold totals for each participant." action={<button className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</button>}>
+        <Panel title="REC registry" subtitle="Current REC records across the full lifecycle." action={<button className="button-ghost" onClick={refresh}>{loading ? <LoaderCircle className="animate-spin" size={16} /> : "Refresh"}</button>}>
           <ErrorBanner message={error} />
-          <div className="mt-4 space-y-4">
-            {userMetrics.map((user) => {
-              const isOpen = expanded === user.address;
-              const history = userHistories.get(user.address.toLowerCase()) || [];
-              return (
-                <div key={user.address} className="rounded-2xl border border-white/10 bg-white/[0.04] p-4">
-                  <button className="flex w-full items-center justify-between gap-4 text-left" onClick={() => setExpanded(isOpen ? "" : user.address)}>
-                    <div>
-                      <p className="font-extrabold text-white">{shortAddress(user.address)}</p>
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        <Badge>{user.recCount} RECs owned</Badge>
-                        <Badge tone="success">{user.energyOwned} MWh owned</Badge>
-                        <Badge tone="accent">{user.totalBought} MWh bought</Badge>
-                        <Badge tone="muted">{user.totalSold} MWh sold</Badge>
-                      </div>
-                    </div>
-                    <ChevronDown className={`transition ${isOpen ? "rotate-180" : ""}`} size={18} />
-                  </button>
-                  {isOpen && (
-                    <div className="mt-4 grid gap-5 xl:grid-cols-[0.9fr_1.1fr]">
-                      <div className="space-y-3">
-                        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-slate-300">
-                          <p>Current REC count: <span className="font-semibold text-white">{user.recCount}</span></p>
-                          <p className="mt-2">Total energy owned: <span className="font-semibold text-white">{user.energyOwned} MWh</span></p>
-                          <p className="mt-2">Bought: <span className="font-semibold text-white">{user.totalBought} MWh</span> ({user.buyTransactions} trades)</p>
-                          <p className="mt-2">Sold: <span className="font-semibold text-white">{user.totalSold} MWh</span> ({user.sellTransactions} trades)</p>
-                        </div>
-                        <div className="rounded-xl border border-white/10 bg-white/[0.03] p-4">
-                          <p className="text-sm font-semibold text-slate-200">Current holdings</p>
-                          <div className="mt-3 space-y-2">
-                            {user.holdings.length ? user.holdings.map((rec) => (
-                              <div key={rec.id} className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-slate-300">
-                                REC #{rec.id} · {rec.availableEnergy} / {rec.totalEnergy} MWh · {rec.plant}
-                              </div>
-                            )) : <p className="text-sm text-slate-500">No active holdings.</p>}
-                          </div>
-                        </div>
-                      </div>
-                      <div>
-                        <p className="mb-3 text-sm font-semibold text-slate-200">Transaction history</p>
-                        <div className="space-y-3">
-                          {history.length ? history.map((item, index) => <UserHistoryRow key={`${item.type}-${item.recId}-${index}`} item={item} />) : <p className="text-sm text-slate-500">No history found for this wallet yet.</p>}
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+          <div className="mt-4 grid gap-4 xl:grid-cols-2">
+            {recs.map((rec) => (
+              <RecCard
+                key={rec.id}
+                rec={rec}
+                listDraft=""
+                onListDraftChange={() => {}}
+                onList={() => {}}
+                onRetire={() => {}}
+                busy={false}
+                readOnly
+              />
+            ))}
           </div>
         </Panel>
       </div>
@@ -509,14 +734,13 @@ export default function App() {
     if (wallet.isAdmin && location.pathname !== "/admin") {
       navigate("/admin", { replace: true });
     }
-    if (!wallet.isAdmin && location.pathname === "/admin") {
+    if (!wallet.isAdmin && (location.pathname === "/" || location.pathname === "/admin")) {
       navigate("/dashboard", { replace: true });
     }
   }, [compatibility.ok, connected, location.pathname, navigate, wallet.isAdmin]);
 
   async function handleConnect() {
-    const address = await wallet.connect();
-    return address;
+    return wallet.connect();
   }
 
   return (
@@ -525,8 +749,9 @@ export default function App() {
       <Routes>
         <Route path="/" element={<Landing connect={handleConnect} connecting={wallet.connecting || compatibility.checking} address={wallet.address} error={wallet.error} compatible={compatibility.ok} isAdmin={wallet.isAdmin} />} />
         <Route path="/dashboard" element={connected && compatibility.ok && !wallet.isAdmin ? <DashboardPage address={wallet.address} sessionKey={wallet.sessionKey} /> : <Navigate to={connected && wallet.isAdmin ? "/admin" : "/"} replace />} />
+        <Route path="/mint" element={connected && compatibility.ok && !wallet.isAdmin ? <MintPage address={wallet.address} sessionKey={wallet.sessionKey} /> : <Navigate to={connected && wallet.isAdmin ? "/admin" : "/"} replace />} />
         <Route path="/marketplace" element={compatibility.ok && !wallet.isAdmin ? <MarketplacePage address={wallet.address} sessionKey={wallet.sessionKey} /> : <Navigate to={connected && wallet.isAdmin ? "/admin" : "/"} replace />} />
-        <Route path="/admin" element={connected && compatibility.ok && wallet.isAdmin ? <AdminPage address={wallet.address} sessionKey={wallet.sessionKey} /> : <Navigate to={connected ? "/dashboard" : "/"} replace />} />
+        <Route path="/admin" element={connected && compatibility.ok && wallet.isAdmin ? <AdminPage sessionKey={wallet.sessionKey} /> : <Navigate to={connected ? "/dashboard" : "/"} replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Shell>

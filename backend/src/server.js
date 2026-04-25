@@ -2,8 +2,8 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
-import { config, hasContractConfig } from "./config.js";
-import { getReadContract } from "./contract.js";
+import { config, hasContractConfig, hasSupabaseConfig } from "./config.js";
+import { buildWalletPortfolio, getRegistrySnapshot, retireRec, saveRecMetadata, validateMintPayload } from "./registry.js";
 
 const app = express();
 
@@ -16,49 +16,31 @@ app.get("/health", (_req, res) => {
   res.json({
     ok: true,
     service: "aethergrid-backend",
-    mode: "optional-analytics",
+    mode: "registry-overlay",
     network: config.networkName,
     contractConfigured: hasContractConfig(),
-    contractAddress: config.contractAddress || null
+    contractAddress: config.contractAddress || null,
+    supabaseConfigured: hasSupabaseConfig()
   });
 });
 
 app.get("/config", (_req, res) => {
   res.json({
     network: config.networkName,
-    contractAddress: config.contractAddress || null
+    contractAddress: config.contractAddress || null,
+    supabaseConfigured: hasSupabaseConfig()
   });
 });
 
 app.get("/analytics", async (_req, res) => {
-  if (!hasContractConfig()) {
-    return res.json({
-      ok: true,
-      enabled: false,
-      stats: {
-        totalMinted: 0,
-        totalSold: 0,
-        totalVolume: "0"
-      }
-    });
-  }
-
   try {
-    const contract = getReadContract();
-    const [totalMinted, totalSold, totalVolume] = await Promise.all([
-      contract.totalMinted(),
-      contract.totalSold(),
-      contract.totalVolume()
-    ]);
-
+    const snapshot = await getRegistrySnapshot();
     res.json({
       ok: true,
-      enabled: true,
-      stats: {
-        totalMinted: Number(totalMinted),
-        totalSold: Number(totalSold),
-        totalVolume: totalVolume.toString()
-      }
+      enabled: snapshot.enabled,
+      stats: snapshot.stats,
+      listings: snapshot.listings,
+      recs: snapshot.recs
     });
   } catch (error) {
     res.status(503).json({
@@ -68,12 +50,78 @@ app.get("/analytics", async (_req, res) => {
   }
 });
 
+app.get("/recs", async (req, res) => {
+  try {
+    const snapshot = await getRegistrySnapshot();
+    const owner = String(req.query.owner || "").toLowerCase();
+    const status = String(req.query.status || "").toLowerCase();
+    let recs = snapshot.recs;
+
+    if (owner) {
+      recs = recs.filter((rec) => rec.owner === owner || rec.mintedBy === owner);
+    }
+    if (status) {
+      recs = recs.filter((rec) => rec.currentStatus === status);
+    }
+
+    res.json({ ok: true, enabled: snapshot.enabled, recs });
+  } catch (error) {
+    res.status(503).json({ ok: false, error: error.message });
+  }
+});
+
+app.get("/wallets/:wallet/portfolio", async (req, res) => {
+  try {
+    const snapshot = await getRegistrySnapshot();
+    const portfolio = buildWalletPortfolio(snapshot, req.params.wallet);
+    res.json({ ok: true, enabled: snapshot.enabled, ...portfolio });
+  } catch (error) {
+    res.status(503).json({ ok: false, error: error.message });
+  }
+});
+
+app.get("/listings", async (_req, res) => {
+  try {
+    const snapshot = await getRegistrySnapshot();
+    res.json({ ok: true, enabled: snapshot.enabled, listings: snapshot.listings });
+  } catch (error) {
+    res.status(503).json({ ok: false, error: error.message });
+  }
+});
+
+app.post("/recs/validate-mint", async (req, res) => {
+  try {
+    const result = await validateMintPayload(req.body || {});
+    res.json({ ok: true, ...result });
+  } catch (error) {
+    res.status(400).json({ ok: false, error: error.message });
+  }
+});
+
+app.post("/recs/:tokenId/metadata", async (req, res) => {
+  try {
+    const result = await saveRecMetadata(req.params.tokenId, req.body || {});
+    res.json({ ok: true, ...result });
+  } catch (error) {
+    res.status(400).json({ ok: false, error: error.message });
+  }
+});
+
+app.post("/recs/:tokenId/retire", async (req, res) => {
+  try {
+    const result = await retireRec(req.params.tokenId, req.body || {});
+    res.json({ ok: true, ...result });
+  } catch (error) {
+    res.status(400).json({ ok: false, error: error.message });
+  }
+});
+
 app.use((_req, res) => {
   res.status(404).json({ ok: false, error: "Not found" });
 });
 
 app.listen(config.port, () => {
   console.log(`AetherGrid API listening on http://localhost:${config.port}`);
-  console.log(`Backend mode: optional analytics only`);
+  console.log(`Backend mode: registry overlay`);
   console.log(`Network: ${config.networkName}`);
 });

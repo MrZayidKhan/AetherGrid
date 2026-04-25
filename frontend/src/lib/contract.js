@@ -24,6 +24,7 @@ export const AETHERGRID_ABI = [
 ];
 
 export const CONTRACT_ADDRESS = import.meta.env.VITE_CONTRACT_ADDRESS;
+export const API_URL = import.meta.env.VITE_API_URL || "http://localhost:4000";
 const CONFIGURED_CHAIN_ID = Number(import.meta.env.VITE_CHAIN_ID || 80002);
 const ADMIN_ADDRESSES = String(import.meta.env.VITE_ADMIN_ADDRESSES || "")
   .split(",")

@@ -18,15 +18,29 @@ async function request(path, options = {}) {
 export const api = {
   health: () => request("/health"),
   config: () => request("/config"),
-  plantRegistry: () => request("/plant-registry"),
-  verifyEnergy: (payload) => request("/verify-energy", {
+  analytics: () => request("/analytics"),
+  recs: (params = {}) => {
+    const search = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== "") {
+        search.set(key, String(value));
+      }
+    });
+    const query = search.toString();
+    return request(`/recs${query ? `?${query}` : ""}`);
+  },
+  listings: () => request("/listings"),
+  portfolio: (wallet) => request(`/wallets/${wallet}/portfolio`),
+  validateMint: (payload) => request("/recs/validate-mint", {
     method: "POST",
     body: JSON.stringify(payload)
   }),
-  mintRec: (payload) => request("/mint-rec", {
+  saveRecMetadata: (tokenId, payload) => request(`/recs/${tokenId}/metadata`, {
     method: "POST",
     body: JSON.stringify(payload)
   }),
-  recs: () => request("/recs"),
-  listings: () => request("/listings")
+  retireRec: (tokenId, payload) => request(`/recs/${tokenId}/retire`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  })
 };

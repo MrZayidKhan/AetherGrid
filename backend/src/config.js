@@ -13,6 +13,8 @@ export const config = {
   corsOrigins,
   rpcUrl: effectiveRpcUrl,
   contractAddress: process.env.CONTRACT_ADDRESS || "",
+  supabaseUrl: process.env.SUPABASE_URL || "",
+  supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || "",
   networkName: process.env.NETWORK_NAME || (
     String(effectiveRpcUrl).includes("127.0.0.1")
       ? "Hardhat Local"
@@ -22,4 +24,8 @@ export const config = {
 
 export function hasContractConfig() {
   return /^0x[a-fA-F0-9]{40}$/.test(config.contractAddress);
+}
+
+export function hasSupabaseConfig() {
+  return Boolean(config.supabaseUrl && config.supabaseServiceRoleKey);
 }
