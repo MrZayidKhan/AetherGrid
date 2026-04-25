@@ -126,7 +126,7 @@ function Badge({ children, tone = "default" }) {
 
 function Panel({ title, subtitle, action, children }) {
   return (
-    <section className="glass rounded-2xl p-6">
+    <section className="glass surface-transition rounded-2xl p-6">
       <div className="mb-5 flex items-start justify-between gap-4">
         <div>
           <h2 className="text-xl font-extrabold text-white">{title}</h2>
@@ -139,11 +139,16 @@ function Panel({ title, subtitle, action, children }) {
   );
 }
 
+function AnimatedValue({ value, className = "" }) {
+  const animationKey = typeof value === "string" ? value : JSON.stringify(value);
+  return <div key={animationKey} className={`value-update ${className}`}>{value}</div>;
+}
+
 function MetricCard({ label, value, detail }) {
   return (
-    <div className="glass rounded-xl p-5">
+    <div className="glass interactive-card surface-transition rounded-xl p-5">
       <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">{label}</p>
-      <div className="mt-3 text-3xl font-extrabold text-white">{value}</div>
+      <AnimatedValue value={value} className="mt-3 text-3xl font-extrabold text-white" />
       {detail && <p className="mt-2 text-sm text-slate-400">{detail}</p>}
     </div>
   );
@@ -239,7 +244,7 @@ function Landing({ connect, connecting, address, error, compatible, isAdmin }) {
   }
 
   return (
-    <div className="mx-auto grid min-h-[calc(100vh-76px)] max-w-7xl items-center gap-8 px-4 py-12 lg:grid-cols-[1.1fr_0.9fr]">
+    <div className="page-enter mx-auto grid min-h-[calc(100vh-76px)] max-w-7xl items-center gap-8 px-4 py-12 lg:grid-cols-[1.1fr_0.9fr]">
       <div>
         <Badge tone="accent">{shortChainLabel(getConfiguredChain().chainId)} REC exchange</Badge>
         <h1 className="mt-6 max-w-4xl text-5xl font-extrabold leading-tight tracking-tight text-white md:text-7xl">Trade renewable energy credits with lifecycle clarity.</h1>
@@ -358,7 +363,7 @@ function RecCard({ rec, listDraft, onListDraftChange, onList, onRetire, busy, re
   const totalValue = Number(listDraft || 0) > 0 ? (Number(listDraft) * rec.availableQuantityMWh).toFixed(4) : "0.0000";
 
   return (
-    <article className="rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-glass">
+    <article className="interactive-card surface-transition rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-glass">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="font-extrabold text-white">REC #{rec.id}</p>
@@ -476,7 +481,7 @@ function DashboardPage({ address, sessionKey }) {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10">
+    <div className="page-enter mx-auto max-w-7xl px-4 py-10">
       <div className="mb-8 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-4xl font-extrabold text-white">Dashboard</h1>
@@ -635,7 +640,7 @@ function MintPage({ address, sessionKey }) {
   }
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10">
+    <div className="page-enter mx-auto max-w-4xl px-4 py-10">
       <div className="mb-8">
         <h1 className="text-4xl font-extrabold text-white">Mint</h1>
         <p className="mt-3 max-w-2xl text-slate-400">Create a REC with clean structured metadata and fast demo-friendly defaults. All quantities remain in MWh.</p>
@@ -716,7 +721,7 @@ function MarketplacePage({ address, sessionKey }) {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10">
+    <div className="page-enter mx-auto max-w-7xl px-4 py-10">
       <div className="mb-8 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-4xl font-extrabold text-white">Marketplace</h1>
@@ -733,7 +738,7 @@ function MarketplacePage({ address, sessionKey }) {
             const quantity = Number(amounts[rec.id] || rec.availableQuantityMWh);
             const totalEstimate = quantity > 0 ? (Number(rec.pricePerUnitEth || 0) * quantity).toFixed(4) : "0.0000";
             return (
-              <article key={rec.id} className="rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-glass">
+              <article key={rec.id} className="interactive-card surface-transition rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-glass">
                 <div className="flex items-center justify-between gap-3">
                   <p className="font-extrabold text-white">REC #{rec.id}</p>
                   <Badge tone="accent">{shortAddress(rec.owner)}</Badge>
@@ -810,7 +815,7 @@ function AdminPage({ sessionKey }) {
     .sort((left, right) => right.totalQuantityMWh - left.totalQuantityMWh || right.recs.length - left.recs.length);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-10">
+    <div className="page-enter mx-auto max-w-7xl px-4 py-10">
       <div className="mb-8 flex items-center justify-between gap-4">
         <div>
           <h1 className="text-4xl font-extrabold text-white">Admin Dashboard</h1>
