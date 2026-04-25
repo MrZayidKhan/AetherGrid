@@ -154,8 +154,8 @@ function MotionButton({ className = "", children, disabled, ...props }) {
       className={className}
       type={type || "button"}
       disabled={disabled}
-      whileHover={reduceMotion || disabled ? undefined : { scale: 1.03, y: -1.5 }}
-      whileTap={reduceMotion || disabled ? undefined : { scale: 0.97 }}
+      whileHover={reduceMotion || disabled ? undefined : { scale: 1.02 }}
+      whileTap={reduceMotion || disabled ? undefined : { scale: 0.98 }}
       transition={springSnappy}
       {...rest}
     >
