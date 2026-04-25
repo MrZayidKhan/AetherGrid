@@ -281,6 +281,20 @@ function Timeline({ items }) {
   );
 }
 
+function TimelineDropdown({ items, title = "Timeline" }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div>
+      <button className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-left" onClick={() => setOpen((value) => !value)}>
+        <span className="text-sm font-semibold text-slate-200">{title}</span>
+        <ChevronDown className={`transition ${open ? "rotate-180" : ""}`} size={16} />
+      </button>
+      {open && <div className="mt-3"><Timeline items={items} /></div>}
+    </div>
+  );
+}
+
 function RecControls({ statusFilter, onStatusChange, sourceFilter, onSourceChange, sourceSort, onSourceSortChange }) {
   return (
     <div className="mb-4 grid gap-3 md:grid-cols-3">
@@ -342,7 +356,6 @@ function RetirementModal({ rec, open, busy, onClose, onConfirm }) {
 
 function RecCard({ rec, listDraft, onListDraftChange, onList, onRetire, busy, readOnly = false }) {
   const totalValue = Number(listDraft || 0) > 0 ? (Number(listDraft) * rec.availableQuantityMWh).toFixed(4) : "0.0000";
-  const [timelineOpen, setTimelineOpen] = useState(false);
 
   return (
     <article className="rounded-2xl border border-white/10 bg-white/[0.05] p-5 shadow-glass">
@@ -401,11 +414,7 @@ function RecCard({ rec, listDraft, onListDraftChange, onList, onRetire, busy, re
       )}
 
       <div className="mt-6">
-        <button className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-left" onClick={() => setTimelineOpen((value) => !value)}>
-          <span className="text-sm font-semibold text-slate-200">Timeline</span>
-          <ChevronDown className={`transition ${timelineOpen ? "rotate-180" : ""}`} size={16} />
-        </button>
-        {timelineOpen && <div className="mt-3"><Timeline items={rec.timeline} /></div>}
+        <TimelineDropdown items={rec.timeline} />
       </div>
     </article>
   );
@@ -764,8 +773,7 @@ function MarketplacePage({ address, sessionKey }) {
                 </div>
 
                 <div className="mt-6">
-                  <p className="mb-3 text-sm font-semibold text-slate-200">Timeline</p>
-                  <Timeline items={rec.timeline} />
+                  <TimelineDropdown items={rec.timeline} />
                 </div>
               </article>
             );
