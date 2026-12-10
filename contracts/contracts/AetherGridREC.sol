@@ -133,7 +133,8 @@ contract AetherGridREC is ReentrancyGuard {
         require(amount > 0, "Amount must be > 0");
         require(amount <= rec.availableEnergy, "Amount exceeds available");
 
-        uint256 totalPrice = amount * rec.pricePerUnit;
+        uint256 pricePerUnit = rec.pricePerUnit;
+        uint256 totalPrice = amount * pricePerUnit;
         require(msg.value == totalPrice, "Incorrect payment");
 
         address seller = rec.owner;
@@ -169,7 +170,7 @@ contract AetherGridREC is ReentrancyGuard {
         require(sent, "Payment failed");
 
         emit REC_Sold(recId, seller, msg.sender, totalPrice);
-        emit REC_FractionSold(recId, buyerRecId, seller, msg.sender, amount, rec.pricePerUnit, totalPrice);
+        emit REC_FractionSold(recId, buyerRecId, seller, msg.sender, amount, pricePerUnit, totalPrice);
     }
 
     function _createPrimaryREC(

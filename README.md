@@ -1,139 +1,66 @@
 # AetherGrid
 
-AetherGrid is a contract-first Renewable Energy Credit marketplace MVP.
+AetherGrid is a demo marketplace for renewable energy credits (RECs). Producers mint lots in whole megawatt-hours, list them at a price per MWh, and sell all or part of the available quantity to another wallet. The project models **1 REC per MWh**.
 
-The current working architecture is:
+## Quick start
 
-- Smart contract is the source of truth
-- Frontend reads REC inventory and marketplace state directly from the contract
-- Backend is optional analytics support and should not block mint/list/buy flows
-- Local Hardhat plus ngrok is supported for demo access
-- Polygon Amoy can still be used for a more stable public deployment
+Install Node.js 22 LTS, npm, and MetaMask. From the repository root:
 
-## Folder Structure
-
-```text
-AetherGrid/
-  contracts/        Hardhat + Solidity marketplace contract
-  backend/          Optional analytics API
-  frontend/         Vite React + Tailwind dApp
-  supabase/         Legacy indexing assets
-  README.md
-  SETUP.md
-  INSTALL.md
-  ARCHITECTURE.md
-  CONTRACT.md
-```
-
-## Documentation
-
-- [SETUP.md](./SETUP.md): fastest path to install, configure, and run the whole system
-- [INSTALL_AND_RUN.md](./INSTALL_AND_RUN.md): full local run, deployment, teammate-demo, and demo-script guide
-- [INSTALL.md](./INSTALL.md): detailed setup, deployment, troubleshooting, and testing flow
-- [ARCHITECTURE.md](./ARCHITECTURE.md): system design and data flow
-- [CONTRACT.md](./CONTRACT.md): smart contract behavior and deployment notes
-
-## Prerequisites
-
-- Node.js 20+
-- npm 10+
-- MetaMask
-- Supabase project
-
-## Quick Start
-
-Use [SETUP.md](./SETUP.md) if you want the shortest setup path.
-
-Basic bootstrap:
-
-```bash
-npm install
-cp contracts/.env.example contracts/.env
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env.local
-```
-
-Then:
-
-1. Choose a blockchain target:
-   - local Hardhat for team testing
-   - Polygon Amoy for shared testnet usage
-2. Configure env files.
-3. Deploy the contract.
-4. Run backend and frontend.
-
-Detailed instructions:
-
-- quick setup and running: [SETUP.md](./SETUP.md)
-- full local run, deployment, and teammate demo guide: [INSTALL_AND_RUN.md](./INSTALL_AND_RUN.md)
-- full install and troubleshooting: [INSTALL.md](./INSTALL.md)
-
-## Local Chain Option
-
-You can run the full system against a local Hardhat chain for team testing with one command:
-
-```bash
+```sh
+npm ci
 npm run dev:local
 ```
 
-That command will:
+Open the URL printed by Vite, usually http://localhost:5173. The launcher starts or reuses a local chain, deploys a fresh contract, updates local environment files, and starts the API and frontend. The first contract compile downloads Solidity 0.8.24.
 
-- start Hardhat on `localhost:8545` if needed
-- deploy a fresh local contract
-- update `backend/.env`
-- update `frontend/.env.local`
-- start backend and frontend
+| MetaMask setting | Value |
+| --- | --- |
+| Network | Hardhat Local |
+| RPC URL | `http://127.0.0.1:8545` |
+| Chain ID | 31337 |
+| Currency | ETH |
 
-Manual commands are still available if you want them:
+Import two funded test accounts using the keys printed by Hardhat. Use those accounts only on the local chain. Each run of the launcher points the app to a fresh contract with a new inventory.
 
-```bash
-npm run chain:local
-npm run deploy:local
+### Try a trade
+
+1. Connect the first wallet and mint **10 MWh** in **Producer**.
+2. List the lot in **Dashboard** with a price per MWh.
+3. Switch to the second wallet and buy **4 MWh** in **Marketplace**.
+4. Confirm that the buyer has a 4 MWh lot and the original listing has 6 MWh left.
+5. With the optional Supabase registry configured, retire the purchased lot in the buyer's dashboard and sign the request in MetaMask.
+
+## Architecture
+
+```mermaid
+flowchart TD
+    App["React dApp"] -->|"Sign transactions"| Wallet["MetaMask"]
+    App -->|"Read listings and inventory"| RPC["Blockchain RPC"]
+    Wallet -->|"Submit transactions"| RPC
+    RPC --> Contract["Solidity REC contract"]
+    App -->|"Analytics and signed registry requests"| API["Express API"]
+    API -->|"Read state and events"| RPC
+    API -->|"Metadata and retirement"| DB[("Supabase")]
 ```
 
-Then point:
+| Path | Stack and responsibility |
+| --- | --- |
+| `frontend/` | React, Vite, Tailwind CSS, ethers v6, and MetaMask for browsing and wallet transactions |
+| `contracts/` | Solidity 0.8.24, Hardhat, and OpenZeppelin ReentrancyGuard for minting, listing, and settlement |
+| `backend/` | Node.js, Express, and ethers v6 for analytics and signed registry requests |
+| `supabase/` | PostgreSQL schema for supplementary metadata and retirement records |
+| `scripts/` | Local startup, deployment checks, and configuration helpers |
 
-- backend `RPC_URL` to `http://127.0.0.1:8545`
-- backend `CONTRACT_ADDRESS` to the local deployed contract
-- frontend `VITE_CHAIN_ID=31337`
-- frontend `VITE_CONTRACT_ADDRESS` to the local deployed contract
+Ownership and trades live on-chain. Retirement is an application-level record that the contract does not enforce. Producers enter their own generation data, and the app uses a fixed factor for its carbon estimates.
 
-Local run flow:
+## Configuration and checks
 
-```bash
-npm run chain:local
-npm run deploy:local
-npm --workspace backend run dev
-npm --workspace frontend run dev
+See the [setup guide](SETUP.md) for the optional registry, manual startup, and Polygon Amoy deployment. The [architecture notes](ARCHITECTURE.md) and [contract guide](CONTRACT.md) explain the data flow and trading rules.
+
+```sh
+npm run compile
+npm --workspace contracts test
+npm run build
 ```
 
-Open `http://localhost:5173`.
-
-## Hardhat + ngrok Demo Flow
-
-If you are demoing from a local Hardhat chain exposed over ngrok:
-
-1. Start Hardhat and keep it running
-2. Deploy the contract to that exact node
-3. Run:
-
-```bash
-npm run env:ngrok:vercel
-```
-
-4. Copy the printed values into Vercel:
-   - `VITE_CONTRACT_ADDRESS`
-   - `VITE_CHAIN_ID=31337`
-   - `VITE_RPC_URL=<your ngrok RPC URL>`
-5. Redeploy Vercel
-6. Run:
-
-```bash
-npm run verify:contract
-```
-
-That check confirms the configured RPC URL and contract address are pointing at a contract that really implements `fetchUserRECs(address)`.
-
-## Polygon Amoy Run Flow
-
-For a less fragile public deployment, deploy the contract to Amoy and then point Vercel/Render at the Amoy RPC and contract address instead of a local ngrok tunnel.
+With the API running locally, [the health endpoint](http://localhost:4000/api/health) reports which services are configured. Use the trade walkthrough above to check the wallet, RPC, and contract together.

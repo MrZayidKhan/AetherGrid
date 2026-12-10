@@ -30,7 +30,9 @@ describe("AetherGridREC", function () {
     expect(listed[0].pricePerUnit).to.equal(ethers.parseEther("0.25"));
 
     await expect(contract.connect(buyer)["buyREC(uint256)"](1, { value: ethers.parseEther("25") }))
-      .to.emit(contract, "REC_Sold");
+      .to.emit(contract, "REC_Sold")
+      .and.to.emit(contract, "REC_FractionSold")
+      .withArgs(1, 2, seller.address, buyer.address, 100, ethers.parseEther("0.25"), ethers.parseEther("25"));
 
     const buyerRecs = await contract.fetchUserRECs(buyer.address);
     expect(buyerRecs.length).to.equal(1);
@@ -51,7 +53,7 @@ describe("AetherGridREC", function () {
     await contract.connect(seller).mintREC(120, "Solar Ridge", "Rajasthan", "solar");
     await contract.connect(seller).listREC(1, ethers.parseEther("0.01"));
 
-    await expect(contract.connect(buyer).buyREC(1, 30, { value: ethers.parseEther("0.3") }))
+    await expect(contract.connect(buyer)["buyREC(uint256,uint256)"](1, 30, { value: ethers.parseEther("0.3") }))
       .to.emit(contract, "REC_FractionSold");
 
     const sellerRecs = await contract.fetchUserRECs(seller.address);
