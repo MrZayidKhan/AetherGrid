@@ -76,4 +76,4 @@ We built AetherGrid as a four-person hackathon project.
 | **Mohammed Zayid Khan** | Solidity smart contracts and blockchain integration |
 | **Mohammed Muneeb** | Express API and Supabase registry |
 | **Inchara CS** | React frontend and marketplace interface |
-| **Lakshaya S** | Workflow testing, demo preparation, and documentation |
+| **Lakshaya S** | REC dashboard analytics, retirement workflow integration, and end-to-end testing |
