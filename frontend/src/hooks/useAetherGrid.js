@@ -146,6 +146,7 @@ export function useUserPortfolio(address, sessionKey = 0) {
       const result = await withBackendFallback(
         async () => {
           const data = await api.portfolio(address);
+          if (data.enabled === false) throw new Error("Registry is disabled.");
           return {
             wallet: data.wallet,
             stats: data.stats,
@@ -207,6 +208,7 @@ export function useMarketplaceRECs(sessionKey = 0) {
       const result = await withBackendFallback(
         async () => {
           const data = await api.listings();
+          if (data.enabled === false) throw new Error("Registry is disabled.");
           return sortByNewest((data.listings || []).map(normalizeRec));
         },
         () => readContractListings()

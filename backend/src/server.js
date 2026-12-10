@@ -2,11 +2,38 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
+import { verifyMessage } from "ethers";
 import { config, hasContractConfig, hasSupabaseConfig } from "./config.js";
 import { buildWalletPortfolio, getRegistrySnapshot, retireRec, saveRecMetadata, validateMintPayload } from "./registry.js";
 
 const app = express();
 const router = express.Router();
+const WRITE_MAX_AGE_MS = 5 * 60 * 1000;
+
+function readSignedWrite(req, action) {
+  const { message, signature } = req.body || {};
+  if (typeof message !== "string" || typeof signature !== "string") {
+    throw new Error("A wallet signature is required.");
+  }
+
+  const { operation, contractAddress, tokenId, issuedAt, payload } = JSON.parse(message);
+  const age = Date.now() - issuedAt;
+  if (
+    operation !== `AetherGrid REC ${action}` ||
+    contractAddress !== config.contractAddress.toLowerCase() ||
+    tokenId !== req.params.tokenId ||
+    !Number.isSafeInteger(issuedAt) ||
+    age < -30000 ||
+    age > WRITE_MAX_AGE_MS
+  ) {
+    throw new Error("The signed request does not match this REC or has expired.");
+  }
+
+  if (verifyMessage(message, signature).toLowerCase() !== String(payload?.walletAddress).toLowerCase()) {
+    throw new Error("The signature must come from the request wallet.");
+  }
+  return payload;
+}
 
 app.use(helmet());
 app.use(cors({ origin: config.corsOrigins.length ? config.corsOrigins : true, credentials: true }));
@@ -101,7 +128,7 @@ router.post("/recs/validate-mint", async (req, res) => {
 
 router.post("/recs/:tokenId/metadata", async (req, res) => {
   try {
-    const result = await saveRecMetadata(req.params.tokenId, req.body || {});
+    const result = await saveRecMetadata(req.params.tokenId, readSignedWrite(req, "metadata"));
     res.json({ ok: true, ...result });
   } catch (error) {
     res.status(400).json({ ok: false, error: error.message });
@@ -110,7 +137,7 @@ router.post("/recs/:tokenId/metadata", async (req, res) => {
 
 router.post("/recs/:tokenId/retire", async (req, res) => {
   try {
-    const result = await retireRec(req.params.tokenId, req.body || {});
+    const result = await retireRec(req.params.tokenId, readSignedWrite(req, "retire"));
     res.json({ ok: true, ...result });
   } catch (error) {
     res.status(400).json({ ok: false, error: error.message });

@@ -2,10 +2,11 @@ import { spawn } from "node:child_process";
 import { setTimeout as delay } from "node:timers/promises";
 
 const LOCAL_RPC_URL = "http://127.0.0.1:8545";
+const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
 const CHILDREN = [];
 
 function buildCommand(command, args) {
-  if (process.platform === "win32" && (command === "npm.cmd" || command === "node")) {
+  if (process.platform === "win32" && command === npmCommand) {
     return {
       command: "cmd.exe",
       args: ["/c", command, ...args]
@@ -27,11 +28,14 @@ async function isRpcReady() {
       body: JSON.stringify({
         jsonrpc: "2.0",
         id: 1,
-        method: "web3_clientVersion",
+        method: "eth_chainId",
         params: []
-      })
+      }),
+      signal: AbortSignal.timeout(2000)
     });
-    return response.ok;
+    if (!response.ok) return false;
+    const { result } = await response.json();
+    return result === "0x7a69";
   } catch {
     return false;
   }
@@ -51,6 +55,11 @@ function spawnProcess(command, args, label, options = {}) {
   child.stdout.on("data", (chunk) => process.stdout.write(`[${label}] ${chunk}`));
   child.stderr.on("data", (chunk) => process.stderr.write(`[${label}] ${chunk}`));
 
+  child.on("error", (error) => {
+    process.stderr.write(`[${label}] ${error.message}\n`);
+    shutdown();
+    process.exit(1);
+  });
   child.on("exit", (code) => {
     if (!options.longRunning) return;
     if (code !== null && code !== 0) {
@@ -77,7 +86,7 @@ async function ensureLocalChain() {
   }
 
   log("Starting local Hardhat node...");
-  const chain = spawnProcess("npm.cmd", ["run", "chain:local"], "chain", { longRunning: true });
+  const chain = spawnProcess(npmCommand, ["run", "chain:local"], "chain", { longRunning: true });
   await waitForRpc();
   log("Local Hardhat node is ready.");
   return chain;
@@ -86,7 +95,7 @@ async function ensureLocalChain() {
 async function deployLocalContract() {
   log("Deploying fresh local contract...");
   return await new Promise((resolve, reject) => {
-    const resolved = buildCommand("npm.cmd", ["run", "deploy:local"]);
+    const resolved = buildCommand(npmCommand, ["run", "deploy:local"]);
     const child = spawn(resolved.command, resolved.args, {
       cwd: process.cwd(),
       shell: false,
@@ -105,7 +114,8 @@ async function deployLocalContract() {
       process.stderr.write(`[deploy] ${text}`);
     });
 
-    child.on("exit", (code) => {
+    child.once("error", reject);
+    child.on("close", (code) => {
       if (code !== 0) {
         reject(new Error("Local deploy failed."));
         return;
@@ -123,21 +133,22 @@ async function deployLocalContract() {
 async function syncEnvFiles(contractAddress) {
   log("Syncing local environment files...");
   await new Promise((resolve, reject) => {
-    const resolved = buildCommand("node", ["scripts/sync-local-env.mjs", contractAddress]);
+    const resolved = buildCommand(process.execPath, ["scripts/sync-local-env.mjs", contractAddress]);
     const child = spawn(resolved.command, resolved.args, {
       cwd: process.cwd(),
       shell: false,
       stdio: "inherit"
     });
+    child.once("error", reject);
     child.on("exit", (code) => (code === 0 ? resolve() : reject(new Error("Failed to sync local env files."))));
   });
 }
 
 function startAppProcesses() {
   log("Starting backend...");
-  spawnProcess("npm.cmd", ["--workspace", "backend", "run", "dev"], "backend", { longRunning: true });
+  spawnProcess(npmCommand, ["--workspace", "backend", "run", "dev"], "backend", { longRunning: true });
   log("Starting frontend...");
-  spawnProcess("npm.cmd", ["--workspace", "frontend", "run", "dev"], "frontend", { longRunning: true });
+  spawnProcess(npmCommand, ["--workspace", "frontend", "run", "dev"], "frontend", { longRunning: true });
 }
 
 function shutdown() {
@@ -163,8 +174,8 @@ try {
   const contractAddress = await deployLocalContract();
   await syncEnvFiles(contractAddress);
   startAppProcesses();
-  log(`Local stack ready. Contract: ${contractAddress}`);
-  log("Open http://localhost:5173 and connect MetaMask to Hardhat Local (31337).");
+  log(`Contract deployed at ${contractAddress}.`);
+  log("Open the URL printed by Vite and connect MetaMask to Hardhat Local (31337).");
   await new Promise(() => {});
 } catch (error) {
   shutdown();

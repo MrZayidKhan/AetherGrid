@@ -760,8 +760,7 @@ function MintPage({ address, sessionKey }) {
       const metadataResult = await saveMintedRecMetadata(minted.recId, {
         walletAddress: address,
         ...form,
-        txHash: minted.txHash,
-        metadataFingerprint: validation.fingerprint
+        txHash: minted.txHash
       });
       await refresh();
       setForm({

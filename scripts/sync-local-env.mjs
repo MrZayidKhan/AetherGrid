@@ -42,6 +42,7 @@ const backendExisting = parseEnvFile(BACKEND_ENV_PATH);
 const frontendExisting = parseEnvFile(FRONTEND_ENV_PATH);
 
 const backendEnv = {
+  ...backendExisting,
   PORT: backendExisting.PORT || "4000",
   CORS_ORIGIN: backendExisting.CORS_ORIGIN || "http://localhost:5173",
   RPC_URL: "http://127.0.0.1:8545",
@@ -50,6 +51,8 @@ const backendEnv = {
 };
 
 const frontendEnv = {
+  ...frontendExisting,
+  VITE_API_URL: `http://localhost:${backendEnv.PORT}`,
   VITE_CONTRACT_ADDRESS: contractAddress,
   VITE_CHAIN_ID: "31337",
   VITE_RPC_URL: "http://127.0.0.1:8545",

@@ -1,4 +1,4 @@
-import { API_URL } from "./contract";
+import { API_URL, CONTRACT_ADDRESS, getSignerContract } from "./contract";
 
 const baseUrl = API_URL.replace(/\/+$/, "");
 const apiBase = baseUrl.endsWith("/api") ? baseUrl : `${baseUrl}/api`;
@@ -13,6 +13,22 @@ async function request(path, options = {}) {
     throw new Error(data.error || data.errors?.join(", ") || `Request failed: ${response.status}`);
   }
   return data;
+}
+
+async function writeRec(tokenId, action, payload) {
+  const contract = await getSignerContract();
+  const message = JSON.stringify({
+    operation: `AetherGrid REC ${action}`,
+    contractAddress: CONTRACT_ADDRESS.toLowerCase(),
+    tokenId: String(tokenId),
+    issuedAt: Date.now(),
+    payload
+  });
+  const signature = await contract.runner.signMessage(message);
+  return request(`/recs/${tokenId}/${action}`, {
+    method: "POST",
+    body: JSON.stringify({ message, signature })
+  });
 }
 
 export const api = {
@@ -35,12 +51,14 @@ export const api = {
     method: "POST",
     body: JSON.stringify(payload)
   }),
-  saveRecMetadata: (tokenId, payload) => request(`/recs/${tokenId}/metadata`, {
-    method: "POST",
-    body: JSON.stringify(payload)
-  }),
-  retireRec: (tokenId, payload) => request(`/recs/${tokenId}/retire`, {
-    method: "POST",
-    body: JSON.stringify(payload)
-  })
+  saveRecMetadata: async (tokenId, payload) => {
+    const { supabaseConfigured } = await api.config();
+    if (!supabaseConfigured) return { tokenId, stored: false };
+    return writeRec(tokenId, "metadata", payload);
+  },
+  retireRec: async (tokenId, payload) => {
+    const { supabaseConfigured } = await api.config();
+    if (!supabaseConfigured) throw new Error("Retirement requires a configured Supabase registry.");
+    return writeRec(tokenId, "retire", payload);
+  }
 };

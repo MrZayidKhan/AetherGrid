@@ -411,8 +411,8 @@ export function buildWalletPortfolio(snapshot, walletAddress) {
 
 export async function validateMintPayload(payload) {
   if (!normalizeAddress(payload.walletAddress)) throw new Error("walletAddress is required.");
-  if (!numeric(payload.energyAmountMWh) || !Number.isInteger(numeric(payload.energyAmountMWh))) {
-    throw new Error("energyAmountMWh must be a whole number.");
+  if (!Number.isSafeInteger(numeric(payload.energyAmountMWh)) || numeric(payload.energyAmountMWh) <= 0) {
+    throw new Error("energyAmountMWh must be a positive whole number.");
   }
   if (!parseMaybeDate(payload.generationTimestamp)) throw new Error("generationTimestamp is required.");
   if (!String(payload.location || "").trim()) throw new Error("location is required.");
@@ -457,7 +457,7 @@ export async function saveRecMetadata(tokenId, payload) {
   }
 
   await upsertUser(supabase, walletAddress);
-  const fingerprint = payload.metadataFingerprint || createMintFingerprint(payload);
+  const fingerprint = createMintFingerprint(payload);
   const status = rec.currentStatus === "listed" ? "listed" : rec.currentStatus === "retired" ? "retired" : "active";
   const record = {
     token_id: numeric(tokenId),
@@ -493,15 +493,12 @@ export async function retireRec(tokenId, payload) {
   const wallet = normalizeAddress(payload.walletAddress);
   if (rec.owner !== wallet) throw new Error("Only the current owner can retire this REC.");
   if (rec.currentStatus === "retired") throw new Error("This REC is already retired.");
-  if (rec.currentStatus === "listed") throw new Error("Unlist the REC before retiring it.");
+  if (rec.currentStatus === "listed") throw new Error("Listed RECs cannot be retired.");
   if (rec.availableQuantityMWh <= 0) throw new Error("Sold-out RECs cannot be retired.");
 
   const supabase = await getSupabaseSafe();
   if (!supabase) {
-    return {
-      tokenId: numeric(tokenId),
-      stored: false
-    };
+    throw new Error("Retirement requires a configured Supabase registry.");
   }
 
   await upsertUser(supabase, wallet);
