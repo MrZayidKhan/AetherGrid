@@ -1,5 +1,7 @@
 # AetherGrid
 
+![AetherGrid | Renewable energy credit marketplace](docs/assets/aethergrid-title.gif)
+
 AetherGrid is a demo marketplace for renewable energy credits (RECs). Producers mint lots in whole megawatt-hours, list them at a price per MWh, and sell all or part of the available quantity to another wallet. The project models **1 REC per MWh**.
 
 ## Quick start
