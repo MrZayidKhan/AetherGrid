@@ -65,7 +65,7 @@ npm --workspace contracts test
 npm run build
 ```
 
-With the API running locally, [the health endpoint](http://localhost:4000/api/health) reports which services are configured. Use the trade walkthrough above to check the wallet, RPC, and contract together.
+With the API running locally, [the health endpoint](http://localhost:4000/api/health) reports which services are configured. Before testing retirement, confirm that its response shows `supabaseConfigured: true`. If it does not, follow the [optional Supabase registry setup](SETUP.md#optional-supabase-registry). Use the trade walkthrough above to check the wallet, RPC, and contract together.
 
 ## Hackathon team
 
