@@ -1,8 +1,16 @@
+![AetherGrid animated title card for the renewable energy credit marketplace](docs/assets/aethergrid-title.gif)
+
 # AetherGrid
 
-![AetherGrid | Renewable energy credit marketplace](docs/assets/aethergrid-title.gif)
+AetherGrid is a hackathon prototype for trading renewable energy credits (RECs). Producers mint lots in whole megawatt-hours, list them at a price per MWh, and sell part or all of a lot to another wallet. The demo models **1 REC per MWh**.
 
-AetherGrid is a demo marketplace for renewable energy credits (RECs). Producers mint lots in whole megawatt-hours, list them at a price per MWh, and sell all or part of the available quantity to another wallet. The project models **1 REC per MWh**.
+[Run locally](#quick-start) · [Try a trade](#try-a-trade) · [Architecture](#architecture) · [Tech stack](#tech-stack) · [Project team](#project-team)
+
+| Marketplace step | What you can try |
+| --- | --- |
+| Issue | Mint a lot with generation data and an energy quantity in MWh. |
+| Trade | List a lot, buy a portion from a second wallet, and inspect both balances. |
+| Retire | Record retirement of an eligible lot in the optional Supabase registry. |
 
 ## Quick start
 
@@ -34,26 +42,30 @@ Import two funded test accounts using the keys printed by Hardhat. Use those acc
 
 ## Architecture
 
+The React app reads marketplace state from the blockchain and sends transactions through MetaMask. Express reads contract state and events for analytics and handles signed requests for the optional Supabase registry.
+
 ```mermaid
 flowchart TD
-    App["React dApp"] -->|"Sign transactions"| Wallet["MetaMask"]
-    App -->|"Read listings and inventory"| RPC["Blockchain RPC"]
-    Wallet -->|"Submit transactions"| RPC
-    RPC --> Contract["Solidity REC contract"]
-    App -->|"Analytics and signed registry requests"| API["Express API"]
-    API -->|"Read state and events"| RPC
-    API -->|"Metadata and retirement"| DB[("Supabase")]
+    App[React app] -->|Signs transactions with| Wallet[MetaMask]
+    App -->|Reads state from| Rpc[Blockchain RPC]
+    Wallet -->|Submits transactions to| Rpc
+    Rpc --> Contract[Solidity REC contract]
+    App -->|Requests analytics and registry actions| Api[Express API]
+    Api -->|Reads contract state and events| Rpc
+    Api -->|Stores metadata and retirements| Db[(Supabase)]
 ```
 
-| Path | Stack and responsibility |
-| --- | --- |
-| `frontend/` | React, Vite, Tailwind CSS, ethers v6, and MetaMask for browsing and wallet transactions |
-| `contracts/` | Solidity 0.8.24, Hardhat, and OpenZeppelin ReentrancyGuard for minting, listing, and settlement |
-| `backend/` | Node.js, Express, and ethers v6 for analytics and signed registry requests |
-| `supabase/` | PostgreSQL schema for supplementary metadata and retirement records |
-| `scripts/` | Local startup, deployment checks, and configuration helpers |
+Ownership and trades live on-chain. Retirement is recorded by the application. Generation data comes from the producer, and carbon estimates use a fixed factor.
 
-Ownership and trades live on-chain. Retirement is an application-level record that the contract does not enforce. Producers enter their own generation data, and the app uses a fixed factor for its carbon estimates.
+## Tech stack
+
+| Layer | Stack | Where to look |
+| --- | --- | --- |
+| Web app | React, Vite, Tailwind CSS, ethers v6, MetaMask | [Frontend](frontend/) |
+| Contract | Solidity 0.8.24, Hardhat, OpenZeppelin | [Contracts and tests](contracts/) |
+| API | Node.js, Express, ethers v6 | [Backend](backend/) |
+| Registry | Supabase, PostgreSQL | [Database schema](supabase/) |
+| Development | npm workspaces and local deployment scripts | [Scripts](scripts/) |
 
 ## Configuration and checks
 
@@ -67,7 +79,7 @@ npm run build
 
 With the API running locally, [the health endpoint](http://localhost:4000/api/health) reports which services are configured. Before testing retirement, confirm that its response shows `supabaseConfigured: true`. If it does not, follow the [optional Supabase registry setup](SETUP.md#optional-supabase-registry). Use the trade walkthrough above to check the wallet, RPC, and contract together.
 
-## Hackathon team
+## Project team
 
 We built AetherGrid as a four-person hackathon project.
 
